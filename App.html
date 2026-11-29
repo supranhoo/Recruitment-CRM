@@ -1205,6 +1205,114 @@ async function cvBulkDialog() {
     }
   };
 }
+/* v253/v254: Add candidates from my computer (ADR-093). Many CV files (or ZIPs) from any folders go into one review table; the page then saves and adds
+   them one candidate at a time (Apps Script call limit), so a failure affects one row only. */
+const BULK_MAX_FILES = 50, BULK_MAX_MB = 10, BULK_EXT = /\.(pdf|docx|doc|jpg|jpeg|png)$/i;
+async function bulkCvFiles(fileList) {
+  const out = [];
+  for (const f of [...fileList]) {
+    if (/\.zip$/i.test(f.name)) {
+      await loadScript(CV_LIBS.zip);
+      const z = await JSZip.loadAsync(f);
+      for (const name of Object.keys(z.files)) {
+        const e = z.files[name]; if (e.dir || /(^|\/)(__MACOSX|\.)/.test(name) || !BULK_EXT.test(name)) continue;
+        const blob = await e.async('blob'), base = name.split('/').pop();
+        out.push(new File([blob], base, { type: ({ pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' })[base.split('.').pop().toLowerCase()] || '' }));
+      }
+    } else out.push(f);
+  }
+  return out;
+}
+async function bulkHash(file) { try { const b = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return file.name + '|' + file.size + '|' + file.lastModified; } }
+function pcComputerTab(pane, lineId, line, onAdded) {
+  const items = []; let running = false, stop = false, parsing = false;
+  const chans = list('Source_Channel'), norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''), digits = s => String(s || '').replace(/\D/g, '').slice(-10);
+  pane.innerHTML = `<p class="hint">Choose CVs (PDF, Word, scanned PDF / JPG / PNG) or a ZIP of CVs. You can choose again as often as you like, from any folder: the list grows. At most ${BULK_MAX_FILES} per batch, ${BULK_MAX_MB} MB each.</p>
+    <div class="field-grid"><div class="field"><label for="pbFiles">CV files or ZIP</label><input type="file" id="pbFiles" multiple accept=".pdf,.docx,.doc,.jpg,.jpeg,.png,.zip"></div>
+    <div class="field"><label for="pbSrc">Source of this batch</label><select id="pbSrc">${chans.map(x => `<option ${x === 'Recruiter' ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div></div>
+    <div id="pbRows"></div><div id="pbSum"></div>
+    <div class="drawer-actions" style="position:static"><button class="btn" id="pbStop" hidden>Stop</button><button class="btn" id="pbRetry" hidden>Retry failed</button><button class="btn primary" id="pbGo" disabled>Save and add</button></div>`;
+  const ready = it => it.state === 'ready' || it.state === 'dup';
+  const draw = () => {
+    const n = items.filter(it => it.include && !it.done).length, fail = items.filter(it => it.state === 'failed').length;
+    $('#pbRows', pane).innerHTML = items.length ? `<div class="table-wrap"><table><thead><tr><th></th><th>File</th><th>Found</th><th>Source</th><th>Status</th></tr></thead><tbody>${items.map((it, i) => `<tr style="cursor:default">
+      <td><input type="checkbox" data-inc="${i}" ${it.include ? 'checked' : ''} ${it.done || !ready(it) && it.state !== 'failed' ? 'disabled' : ''} aria-label="Include ${esc(it.file.name)}"></td>
+      <td>${esc(it.file.name)}</td>
+      <td>${it.res ? `<b>${esc(it.res.fields.Name || '(no name found)')}</b><span class="sub">${[it.res.fields.Mobile, it.res.fields.Email, it.res.fields.Current_Designation].filter(Boolean).map(esc).join(' · ')}</span>` : ''}</td>
+      <td>${it.done ? esc(it.src) : `<select data-src="${i}">${chans.map(x => `<option ${x === it.src ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`}</td>
+      <td>${esc(it.msg)}${it.state === 'dup' ? `<span class="sub miss">Same as ${esc(it.dups.map(x => x.id + ' ' + x.name).join(', '))}: the existing candidate will be added instead</span>` : ''}${it.state === 'review' ? ` <button class="btn sm" data-rev="${i}">Review</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '';
+    $$('[data-inc]', pane).forEach(b => b.onchange = () => { items[+b.dataset.inc].include = b.checked; draw(); });
+    $$('[data-src]', pane).forEach(b => b.onchange = () => { items[+b.dataset.src].src = b.value; });
+    $$('[data-rev]', pane).forEach(b => b.onclick = () => { const it = items[+b.dataset.rev]; const dlg = b.closest('dialog'); if (dlg) dlg.close(); candidateDrawer(null, Object.assign({ Line_ID: lineId, Position: line.Position, Dept: line.Dept }, it.res.fields), it.res); });
+    const go = $('#pbGo', pane); go.disabled = running || parsing || !n; go.textContent = running ? 'Working…' : n ? 'Save and add ' + n : 'Save and add';
+    $('#pbStop', pane).hidden = !running; $('#pbRetry', pane).hidden = running || !fail;
+  };
+  const classify = (it, idx) => {
+    const r = it.res, f = r.fields, mob = digits(f.Mobile), em = String(f.Email || '').toLowerCase();
+    const same = items.slice(0, idx).find(o => o.res && !o.dupOfBatch && ((mob && digits(o.res.fields.Mobile) === mob) || (em && String(o.res.fields.Email || '').toLowerCase() === em) || (!mob && !em && f.Name && norm(o.res.fields.Name) === norm(f.Name))));
+    if (it.hash && items.slice(0, idx).some(o => o.hash === it.hash)) { it.state = 'skip'; it.include = false; it.msg = 'Same file as an earlier row'; it.dupOfBatch = true; return; }
+    if (same) { it.state = 'skip'; it.include = false; it.msg = 'Same candidate as ' + (same.file.name) + ' above'; it.dupOfBatch = true; return; }
+    if (r.duplicates && r.duplicates.length) { it.state = 'dup'; it.dups = r.duplicates; it.include = true; it.msg = 'Duplicate found'; return; }
+    if (f.Name && (mob || em) && !r.scanned && !r.ocr) { it.state = 'ready'; it.include = true; it.msg = 'Ready'; return; }
+    it.state = 'review'; it.include = false;
+    it.msg = r.scanned ? 'No text found, even with OCR' : r.ocr ? 'Read by OCR: needs review' : !f.Name ? 'No name found: needs review' : 'No mobile or email found: needs review';
+  };
+  const parseQueue = async () => {
+    if (parsing) return; parsing = true; draw();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]; if (it.state !== 'new') continue;
+      it.state = 'reading'; it.msg = 'Reading…'; draw();
+      try { it.res = await parseCvFile(it.file, m => { it.msg = m; draw(); }); classify(it, i); }
+      catch (err) { it.state = 'failed'; it.include = false; it.msg = 'Could not read: ' + String(err.message || err); }
+      draw();
+    }
+    parsing = false; draw();
+  };
+  $('#pbFiles', pane).onchange = async e => {
+    let files; try { files = await bulkCvFiles(e.target.files); } catch (err) { toast('Could not open that ZIP: ' + (err.message || err), true); return; }
+    e.target.value = '';
+    for (const file of files) {
+      if (items.length >= BULK_MAX_FILES) { toast('A batch holds at most ' + BULK_MAX_FILES + ' CVs. The rest were not added.', true); break; }
+      if (!BULK_EXT.test(file.name)) { toast(file.name + ' is not a CV file type.', true); continue; }
+      if (file.size > BULK_MAX_MB * 1048576) { items.push({ file, state: 'failed', include: false, msg: 'Larger than ' + BULK_MAX_MB + ' MB', src: $('#pbSrc', pane).value }); continue; }
+      items.push({ file, state: 'new', include: false, msg: 'Waiting', src: $('#pbSrc', pane).value, hash: await bulkHash(file) });
+    }
+    draw(); parseQueue();
+  };
+  $('#pbSrc', pane).onchange = e => items.forEach(it => { if (!it.done) it.src = e.target.value; });
+  const run = async () => {
+    running = true; stop = false; draw();
+    for (const it of items) {
+      if (stop) break;
+      if (!it.include || it.done) continue;
+      it.msg = 'Saving…'; draw();
+      try {
+        if (it.state === 'dup' || it.state === 'dupHit') {
+          const id = it.dups[0].id;
+          try { await api('apiAddToPipeline', id, lineId); it.msg = 'Existing candidate ' + id + ' added'; }
+          catch (err) { if (/already in this position/i.test(String(err.message || err))) it.msg = 'Existing candidate ' + id + ' was already in this pipeline'; else throw err; }
+          it.done = true; it.include = false; it.state = 'done'; continue;
+        }
+        const f = it.res.fields;
+        const r = await api('apiSaveCandidate', Object.assign({ Sourced_By: S.boot.user.recruiter, Source_Channel: it.src, Line_ID: lineId, Position: line.Position, Dept: line.Dept }, f, { _parsed: f, _parseFile: it.file.name, _parseChars: it.res.chars, _profile: it.res.profile || undefined }), false);
+        if (r.duplicates) { it.state = 'dup'; it.dups = r.duplicates; it.msg = 'Duplicate found'; continue; }
+        const id = r.saved.Candidate_ID;
+        try { await uploadCv(id, it.file); it.msg = 'Added as ' + id; } catch (err) { it.msg = 'Added as ' + id + ', but the CV upload failed: upload it from the candidate'; }
+        it.done = true; it.include = false; it.state = 'done';
+      } catch (err) { it.state = 'failed'; it.msg = String(err.message || err).slice(0, 160); }
+      draw();
+    }
+    running = false; S.candStale = true; draw();
+    const ok = items.filter(it => it.done).length, bad = items.filter(it => it.state === 'failed').length, left = items.filter(it => it.include && !it.done).length;
+    $('#pbSum', pane).innerHTML = `<div class="note"><b>${ok} added</b>${bad ? ' · <span class="miss">' + bad + ' failed (use Retry failed)</span>' : ''}${left ? ' · ' + left + ' not reached' : ''} <button class="btn sm" id="pbCsv">Download summary</button></div>`;
+    $('#pbCsv', pane).onclick = () => { const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; const csv = 'File,Name,Mobile,Email,Source,Result\n' + items.map(it => [it.file.name, it.res ? it.res.fields.Name : '', it.res ? it.res.fields.Mobile : '', it.res ? it.res.fields.Email : '', it.src, it.msg].map(q).join(',')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'bulk-add-summary.csv'; a.click(); };
+    if (ok) onAdded();
+  };
+  $('#pbGo', pane).onclick = run;
+  $('#pbRetry', pane).onclick = () => { items.forEach(it => { if (it.state === 'failed' && it.res) { it.state = 'ready'; it.include = true; it.msg = 'Retrying'; } }); run(); };
+  $('#pbStop', pane).onclick = () => { stop = true; };
+  draw();
+}
 function cpDlg(html) {
   let d = $('#cpDialog');
   if (!d) { document.body.insertAdjacentHTML('beforeend', '<dialog id="cpDialog" class="pm-dialog wide" aria-labelledby="cpTitle"></dialog>'); d = $('#cpDialog'); }
@@ -9560,11 +9668,18 @@ async function viewPipeline(v) {
   const addToPipelineDialog = async () => {
     const sel = new Map();   // v252: candidates ticked in the CV bank, kept across searches
     const d = dlg(`<h2 id="pdTitle">Add candidates to ${esc(P.line.Position)}</h2>
+      <div class="tabs" role="tablist" style="margin:0 0 10px"><button class="btn sm primary" role="tab" id="pcTabA" aria-selected="true">From the CV bank</button> <button class="btn sm" role="tab" id="pcTabB" aria-selected="false">From my computer</button></div>
+      <div id="pcPaneA">
       <div class="field"><label for="pcSearch">Search the CV bank</label><input id="pcSearch" type="search" placeholder="Name, mobile or email (at least 3 characters)"></div>
       <label class="chk"><input type="checkbox" id="pcCv"> Only candidates with a CV</label>
       <div id="pcResults" class="pc-results"><p class="hint">Type at least 3 characters, tick the candidates you want, then add them together.</p></div>
-      <div id="pcOut"></div>
-      <div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button><button class="btn primary" id="pcNew">New candidate</button><button class="btn primary" id="pcAddSel" disabled>Add selected</button></div>`, 'mid');
+      <div id="pcOut"></div></div>
+      <div id="pcPaneB" hidden></div>
+      <div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button><button class="btn primary" id="pcNew">New candidate</button><button class="btn primary" id="pcAddSel" disabled>Add selected</button></div>`, 'wide');
+    let tabBBuilt = false;
+    const tab = b => { $('#pcPaneA').hidden = b; $('#pcPaneB').hidden = !b; $('#pcAddSel').hidden = b; $('#pcNew').hidden = b; $('#pcTabA').classList.toggle('primary', !b); $('#pcTabB').classList.toggle('primary', b); $('#pcTabA').setAttribute('aria-selected', String(!b)); $('#pcTabB').setAttribute('aria-selected', String(b));
+      if (b && !tabBBuilt) { tabBBuilt = true; pcComputerTab($('#pcPaneB'), f.line, P.line, async () => { try { reload(await api('apiPipeline', f.line)); } catch (e) { } }); } };
+    $('#pcTabA').onclick = () => tab(false); $('#pcTabB').onclick = () => tab(true);
     $('#pcNew').onclick = () => { d.close(); const L = P.line; candidateDrawer(null, { Line_ID: L.Line_ID, Position: L.Position, Dept: L.Dept }); };
     $('#pcSearch').focus();
     const upd = () => { const n = sel.size, b = $('#pcAddSel'); if (b) { b.disabled = !n; b.textContent = n ? 'Add ' + n + ' selected' : 'Add selected'; } };
