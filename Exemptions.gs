@@ -165,7 +165,8 @@ function apiExemptionsForLine(lineId) {
 }
 
 /** Raises a request; a Head of HR / admin may grant it directly (approveNow). */
-function apiExemptionRequest(lineId, d) {
+function apiExemptionRequest(lineId, d) { return once_('apiExemptionRequest', apiExemptionRequestRun_, arguments); }   // v247
+function apiExemptionRequestRun_(lineId, d) {
   const u = currentUser_(); ensureSchema_();
   d = d || {};
   const l = requireLineEdit_(u, lineId);

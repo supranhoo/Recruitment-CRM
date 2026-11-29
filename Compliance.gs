@@ -242,7 +242,8 @@ function apiListObservations(filter) {
     .sort(function (a, b) { return a.Obs_Date < b.Obs_Date ? 1 : -1; });
 }
 
-function apiSaveObservation(data) {
+function apiSaveObservation(data) { return once_('apiSaveObservation', apiSaveObservationRun_, arguments); }   // v247
+function apiSaveObservationRun_(data) {
   const u = currentUser_(); ensureSchema_();
   if (!isLead_(u)) throw new Error('Only a TA Lead, the Head of HR or the admin can log observations.');
   const patch = prepare_(T.OBS, data);
@@ -351,7 +352,8 @@ function docFolder_(entity) {
 }
 
 /** Uploads a supporting document and links it on the position or candidate. */
-function apiUploadDoc(entity, id, field, fileName, mimeType, base64) {
+function apiUploadDoc(entity, id, field, fileName, mimeType, base64) { return once_('apiUploadDoc', apiUploadDocRun_, arguments); }   // v247
+function apiUploadDocRun_(entity, id, field, fileName, mimeType, base64) {
   const u = currentUser_(); ensureSchema_();
   const t = docTarget_(entity, id, field);
   if (entity === 'MRF' && !canEditLine_(u, t.rec)) throw new Error('Only ' + t.rec.Recruiter + ' or a TA Lead or the Head of HR can attach files to this position.');

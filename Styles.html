@@ -450,6 +450,16 @@ a.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:cent
   .readout{grid-template-columns:repeat(2,1fr)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---- v247: busy state. A clicked button shows a spinner (same size, label hidden) and ignores clicks until its call ends; a thin bar runs along the top for slower calls ---- */
+.is-busy{position:relative;color:transparent!important;pointer-events:none;cursor:progress}
+.is-busy>*{visibility:hidden}
+.is-busy::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid var(--spin-c,#374151);border-right-color:transparent;border-radius:50%;animation:bfspin .7s linear infinite}
+@keyframes bfspin{to{transform:rotate(360deg)}}
+#bfProg{position:fixed;left:0;right:0;top:0;height:3px;z-index:100000;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .15s}
+#bfProg.on{opacity:1}
+#bfProg::after{content:"";position:absolute;top:0;bottom:0;left:-40%;width:40%;background:var(--navy,#1F3A5F);animation:bfprog 1.1s ease-in-out infinite}
+@keyframes bfprog{to{left:100%}}
+@media (prefers-reduced-motion:reduce){#bfProg::after{animation:none;left:0;width:100%;opacity:.5}.is-busy::after{animation-duration:1.6s}}
 /* ---- Stage tables (Daily review, My day, Daily log): the number columns are as narrow as their numbers need (three digits), the headers are short with the full name on hover, and the position column carries the department ---- */
 .stage-table th{white-space:normal;line-height:1.2;vertical-align:bottom}
 .stage-table th.stg,.stage-table td.stg{width:52px;min-width:44px;padding-left:4px;padding-right:4px;text-align:center}

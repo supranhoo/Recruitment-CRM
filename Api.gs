@@ -110,7 +110,7 @@ function apiPacked(fn, args) {
   return { cols: cols, rows: list.map(function (o) { return cols.map(function (k) { return o[k] === undefined ? null : o[k]; }); }) };
 }
 
-function apiSavePosition(data) { return timed_('apiSavePosition', apiSavePositionRun_, arguments); }
+function apiSavePosition(data) { return once_('apiSavePosition', function () { return timed_('apiSavePosition', apiSavePositionRun_, arguments); }, arguments, !(data && data.Line_ID)); }   // v247: a new position is written once; an edit always saves
 function apiSavePositionRun_(data) {
   const u = currentUser_();
   const ctx = tatContext_();
@@ -275,7 +275,8 @@ function apiSetApprovedDate(lineId, date, includeClosed) {
 }
 
 /** Adds N identical lines for a multi-position MRF (the tracker keeps one row per resource). */
-function apiAddPositionLines(data, count) {
+function apiAddPositionLines(data, count) { return once_('apiAddPositionLines', apiAddPositionLinesRun_, arguments); }   // v247
+function apiAddPositionLinesRun_(data, count) {
   count = Math.min(Math.max(Number(count) || 1, 1), 50);
   const out = [];
   for (let i = 0; i < count; i++) {
@@ -507,7 +508,7 @@ function normPhone_(p) {
   return d;
 }
 
-function apiSaveCandidate(data, force) { return timed_('apiSaveCandidate', apiSaveCandidateRun_, arguments); }
+function apiSaveCandidate(data, force) { return once_('apiSaveCandidate', function () { return timed_('apiSaveCandidate', apiSaveCandidateRun_, arguments); }, arguments, !(data && data.Candidate_ID)); }   // v247: a new candidate is written once
 function apiSaveCandidateRun_(data, force) {
   const u = currentUser_();
   const patch = prepare_(T.CAND, data);
@@ -551,7 +552,8 @@ function apiSaveCandidateRun_(data, force) {
 }
 
 /** Saves a CV into the CV folder and links it to the candidate. Max ~10 MB per file. */
-function apiUploadCv(candidateId, fileName, mimeType, base64) {
+function apiUploadCv(candidateId, fileName, mimeType, base64) { return once_('apiUploadCv', apiUploadCvRun_, arguments); }   // v247
+function apiUploadCvRun_(candidateId, fileName, mimeType, base64) {
   const u = currentUser_();
   const folderId = settings_().CV_FOLDER_ID;
   if (!folderId) throw new Error('CV folder is not set. Ask the admin to run setup().');
