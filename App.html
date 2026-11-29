@@ -192,7 +192,7 @@ function api(fn, ...args) {
     const p = apiCall(fn, args); p.then(done(true), done(false)); return p; }
   return apiCall(fn, args);
 }
-function apiCall(fn, args) {
+function apiCallRaw(fn, args) {
   return new Promise((resolve, reject) => {
     /* Any other call may have changed positions on the server (a pipeline move sets the offer, a closure the status):
        the next screen that shows positions checks the server in the background instead of waiting 15 s. */
@@ -204,7 +204,66 @@ function apiCall(fn, args) {
     run[fn](...args);
   });
 }
-const SK_HEADS = {"reassign": ["Reassigned positions", "Positions that changed recruiter: how long each recruiter held them, what was achieved meanwhile, and the original start and joining dates."], "org": ["Organogram", "Approved against existing manpower by division, department and grade."], "bgv": ["BGV tracker", "Background verification of new hires: previous employers and the current employer, owned by the position\u2019s recruiter."], "ctc": ["CTC calculator", "Enter a monthly target on the basis you want: Total CTC, Gross CTC, Gross salary or Net in-hand."], "depts": ["Department delays", "How long departments take to give CV feedback and validate JDs and screening questions, and how much TAT that costs."], "jdm": ["JD Master", "The BFCL job-description library: job profiles, responsibilities, skills and the Skill Competency Framework, used to build and check JDs for MRFs."], "overview": ["Recruitment overview", "Position status and turnaround against the policy TAT (W levels 20 days, M levels 50 days, plus notice beyond 30 days)."], "positions": ["Positions", "One row per position line from each MRF. Update the approval, offer and joining details as they happen; status and TAT recalculate on save."], "daily": ["Daily log", "Log each day's sourcing and interview counts per position. These replace the date columns in the tracker and feed the funnel reports."], "candidates": ["Candidates", "The CV bank. Search before adding someone new; the app warns you when a mobile number or email already exists."], "panel": ["Interview panel", "The master list of people who sit on interview panels, and a log of when they were unavailable."], "admin": ["Admin", "Data checks, change history and database tools."], "kpi": ["KPI scorecard", "Monthly results against each recruiter's own targets (set in the KPI_Targets sheet). Click any month to see the positions behind the number."], "compliance": ["Compliance", "Process observations and the monthly tracker audit. Both feed the KPI scorecard."], "myday": ["My day", "Your note and task list save automatically. Log CV and interview counts per position below; offers, joinings and the work you do in the app are picked up on their own."], "review": ["Daily review", "What each recruiter did on the day: their own overview and tasks, CVs reviewed per position, and the work recorded in the app."], "reconcile": ["Switch-over check", "From the switch-over date, offers, joinings and backouts come only from the candidate pipeline. These open and offered positions have typed details that do not match the pipeline yet."], "pipeline": ["Candidate pipeline", "Every candidate for a position, stage by stage, from CV received to onboarding. Click a candidate to move them on, record the details of that step, or log a joining follow-up."]};
+/* v247: one busy state for every server call (ADR-090).
+   1. The button that was clicked shows a spinner and ignores further clicks until the call settles (success or failure).
+   2. An identical call (same function, same arguments) made while the first is still running is not sent again: both callers get the first result.
+   3. A thin progress bar runs along the top when a call takes longer than 0.3 s (reads: 1.2 s, they have skeletons).
+   Reads (READ_ONLY) never lock a button. Turn it all off in this browser with localStorage 'bfcl.spin' = '0'. */
+const SPIN_ON = (() => { try { return localStorage.getItem('bfcl.spin') !== '0'; } catch (e) { return true; } })();
+const BUSY_QUIET = new Set(['apiBuildCheck', 'apiSaveDaySummary']);   // background and autosave calls: no bar, no lock
+const WRITES_PENDING = new Map(), PROG_SHOWN = new Set();
+let LAST_CLICK = { el: null, t: 0 }, PROG_SEQ = 0;
+const BUSY_SEL = 'button,[role="button"],a.btn,input[type="button"],input[type="submit"]';
+function busySig(fn, args) {
+  try { return fn + '|' + JSON.stringify(args, (k, v) => typeof v === 'string' && v.length > 300 ? v.length + ':' + v.slice(0, 60) + v.slice(-60) : v); } catch (e) { return ''; }
+}
+function busyLock(el) {
+  if (!el) return () => { };
+  el.__busyN = (el.__busyN || 0) + 1;
+  if (el.__busyN === 1) {
+    try { el.style.setProperty('--spin-c', getComputedStyle(el).color); } catch (e) { }
+    el.classList.add('is-busy'); el.setAttribute('aria-busy', 'true');
+  }
+  let done = false;
+  return () => {
+    if (done) return; done = true;
+    LAST_CLICK = { el: el, t: Date.now() };   // a click that makes several calls in a row stays locked, and keeps its link to the click
+    setTimeout(() => {   // a moment's grace: the next call of the same click locks it again before it is released
+      el.__busyN = Math.max(0, (el.__busyN || 1) - 1);
+      if (!el.__busyN) { el.classList.remove('is-busy'); el.removeAttribute('aria-busy'); el.style.removeProperty('--spin-c'); }
+    }, 120);
+  };
+}
+function busyBar() {
+  let b = document.getElementById('bfProg');
+  if (!b) { b = document.createElement('div'); b.id = 'bfProg'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', 'Working'); b.setAttribute('aria-hidden', 'true'); document.body.appendChild(b); }
+  const on = PROG_SHOWN.size > 0; b.classList.toggle('on', on); b.setAttribute('aria-hidden', on ? 'false' : 'true');
+}
+function busyBarCall(delay) {
+  const id = ++PROG_SEQ, t = setTimeout(() => { PROG_SHOWN.add(id); busyBar(); }, delay);
+  return () => { clearTimeout(t); if (PROG_SHOWN.delete(id)) busyBar(); };
+}
+document.addEventListener('click', ev => {
+  const el = ev.target && ev.target.closest ? ev.target.closest(BUSY_SEL) : null;
+  if (el && el.classList.contains('is-busy')) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }   // still working: the click is ignored
+  LAST_CLICK = { el: el, t: Date.now() };
+}, true);
+function apiCall(fn, args) {
+  if (!SPIN_ON || BUSY_QUIET.has(fn)) return apiCallRaw(fn, args);
+  const read = READ_ONLY.has(fn);
+  let sig = '';
+  if (!read) {
+    sig = busySig(fn, args);
+    if (sig && WRITES_PENDING.has(sig)) return WRITES_PENDING.get(sig);   // the same call is already running: one request, one result
+  }
+  const el = !read && LAST_CLICK.el && LAST_CLICK.el.isConnected && Date.now() - LAST_CLICK.t < 2500 && !LAST_CLICK.el.closest('[data-nobusy]') ? LAST_CLICK.el : null;
+  const unlock = busyLock(el), unbar = busyBarCall(read ? 1200 : 300);
+  const settle = () => { unlock(); unbar(); if (sig && WRITES_PENDING.get(sig) === p) WRITES_PENDING.delete(sig); };
+  const p = apiCallRaw(fn, args).then(v => { settle(); return v; }, e => { settle(); throw e; });
+  if (sig) WRITES_PENDING.set(sig, p);
+  return p;
+}
+const SK_HEADS ={"reassign": ["Reassigned positions", "Positions that changed recruiter: how long each recruiter held them, what was achieved meanwhile, and the original start and joining dates."], "org": ["Organogram", "Approved against existing manpower by division, department and grade."], "bgv": ["BGV tracker", "Background verification of new hires: previous employers and the current employer, owned by the position\u2019s recruiter."], "ctc": ["CTC calculator", "Enter a monthly target on the basis you want: Total CTC, Gross CTC, Gross salary or Net in-hand."], "depts": ["Department delays", "How long departments take to give CV feedback and validate JDs and screening questions, and how much TAT that costs."], "jdm": ["JD Master", "The BFCL job-description library: job profiles, responsibilities, skills and the Skill Competency Framework, used to build and check JDs for MRFs."], "overview": ["Recruitment overview", "Position status and turnaround against the policy TAT (W levels 20 days, M levels 50 days, plus notice beyond 30 days)."], "positions": ["Positions", "One row per position line from each MRF. Update the approval, offer and joining details as they happen; status and TAT recalculate on save."], "daily": ["Daily log", "Log each day's sourcing and interview counts per position. These replace the date columns in the tracker and feed the funnel reports."], "candidates": ["Candidates", "The CV bank. Search before adding someone new; the app warns you when a mobile number or email already exists."], "panel": ["Interview panel", "The master list of people who sit on interview panels, and a log of when they were unavailable."], "admin": ["Admin", "Data checks, change history and database tools."], "kpi": ["KPI scorecard", "Monthly results against each recruiter's own targets (set in the KPI_Targets sheet). Click any month to see the positions behind the number."], "compliance": ["Compliance", "Process observations and the monthly tracker audit. Both feed the KPI scorecard."], "myday": ["My day", "Your note and task list save automatically. Log CV and interview counts per position below; offers, joinings and the work you do in the app are picked up on their own."], "review": ["Daily review", "What each recruiter did on the day: their own overview and tasks, CVs reviewed per position, and the work recorded in the app."], "reconcile": ["Switch-over check", "From the switch-over date, offers, joinings and backouts come only from the candidate pipeline. These open and offered positions have typed details that do not match the pipeline yet."], "pipeline": ["Candidate pipeline", "Every candidate for a position, stage by stage, from CV received to onboarding. Click a candidate to move them on, record the details of that step, or log a joining follow-up."]};
 function skb(w, h, x) { return `<span class="sk" style="width:${w};height:${h}px;${x || ''}"></span>`; }
 function skw(a, b) { return (a + Math.floor(Math.random() * (b - a + 1))) + '%'; }
 function skHead(view, right) {

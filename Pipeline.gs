@@ -197,7 +197,8 @@ function apiPositionFunnel(lineId) {
     stages: stages, rows: rows };
 }
 
-function apiAddToPipeline(candidateId, lineId) {
+function apiAddToPipeline(candidateId, lineId) { return once_('apiAddToPipeline', apiAddToPipelineRun_, arguments); }   // v247: the second click gets the first answer, not "already in the pipeline"
+function apiAddToPipelineRun_(candidateId, lineId) {
   const u = currentUser_(); ensureSchema_();
   requireActiveLine_(requireOnPosition_(u, lineId));
   ensureActiveCandidate_(candidateId, u);
@@ -855,7 +856,8 @@ function apiReinstateBackout(appId, d) {
 }
 
 /** Pre-joining fail-safe: logs a check-in with the candidate and sets the risk and next check-in. */
-function apiAddFollowup(appId, data) {
+function apiAddFollowup(appId, data) { return once_('apiAddFollowup', apiAddFollowupRun_, arguments); }   // v247
+function apiAddFollowupRun_(appId, data) {
   const u = currentUser_(); ensureSchema_();
   const app = appOf_(appId);
   requireOnPosition_(u, app.Line_ID);
@@ -886,7 +888,8 @@ function checkConfirmDates_(rec) {
 }
 
 /** Saves the screening questions and, optionally, the date the department confirmed them. */
-function apiSaveScreeningQuestions(lineId, questions, confirmedOn) {
+function apiSaveScreeningQuestions(lineId, questions, confirmedOn) { return once_('apiSaveScreeningQuestions', apiSaveScreeningQuestionsRun_, arguments); }   // v247: each save makes a new version, so a repeat must not make another
+function apiSaveScreeningQuestionsRun_(lineId, questions, confirmedOn) {
   const u = currentUser_(); ensureSchema_();
   const line = requireLineEdit_(u, lineId);
   if (confirmedOn) throw new Error('Record the department\u2019s confirmation in JD & questions (share the questions, then record their reply).');
@@ -898,7 +901,8 @@ function apiSaveScreeningQuestions(lineId, questions, confirmedOn) {
   return { questions: items.map(function (i) { return i.q; }), items: items, confirmed: ymd_(rec.SQ_Confirmed_Date), state: pdocState_(lineId) };
 }
 
-function apiSaveJobPost(data) {
+function apiSaveJobPost(data) { return once_('apiSaveJobPost', apiSaveJobPostRun_, arguments, !(data && data.Post_ID)); }   // v247: a new post is written once; an edit always saves
+function apiSaveJobPostRun_(data) {
   const u = currentUser_(); ensureSchema_();
   const line = requireLineEdit_(u, data.Line_ID);
   if (data.Post_ID) {   // the post being changed must belong to the position the caller may edit

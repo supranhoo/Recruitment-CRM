@@ -907,7 +907,8 @@ function interviewsFor_(lineId) {
     .sort(function (a, b) { return ms_(b.Created_At) - ms_(a.Created_At); }).map(function (i) { return interviewClient_(i, panel); });
 }
 
-function apiScheduleInterview(appId, d) {
+function apiScheduleInterview(appId, d) { return once_('apiScheduleInterview', apiScheduleInterviewRun_, arguments); }   // v247
+function apiScheduleInterviewRun_(appId, d) {
   const u = currentUser_(); ensureSchema_();
   d = d || {};
   const a = readTable_(T.APP.name, true).rows.filter(function (r) { return r.App_ID === appId; })[0];

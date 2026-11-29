@@ -602,7 +602,8 @@ function ctcOut_(r, full) {
  * Saves a calculation as a draft on the rules in force (the server works it out again; the page's figures are not
  * trusted). d.id replaces the caller's own draft; d.rerunOf links a re-run of an earlier calculation.
  */
-function apiCtcSave(d) {
+function apiCtcSave(d) { return once_('apiCtcSave', apiCtcSaveRun_, arguments, !(d && d.id)); }   // v247: a new calculation is written once; a draft being edited always saves
+function apiCtcSaveRun_(d) {
   const u = currentUser_(); ensureSchema_();
   ctcRequire_(u, 'ctc_use');
   d = d || {};

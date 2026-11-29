@@ -26,6 +26,17 @@ function e2eRun_(trash) {
   const ok = function (name, cond, info) { if (cond) pass++; else fail++; log.push((cond ? 'PASS ' : 'FAIL ') + name + (info ? ' | ' + info : '')); };
   const t = function (name, fn) { try { const r = fn(); ok(name, r !== false, typeof r === 'string' ? r : ''); return r; } catch (e) { ok(name, false, String(e && e.message || e).slice(0, 160)); return null; } };
   const err = function (name, fn, re) { try { fn(); ok(name, false, 'expected an error, none raised'); } catch (e) { const m = String(e && e.message || e); ok(name, re.test(m), m.slice(0, 100)); } };
+  ONCE_OFF_ = true;   // v247: these checks repeat identical calls on purpose; the guard is checked on its own just below
+  (function () {
+    let n = 0; const f = function (x) { n++; return { n: n, x: x }; }, boom = function () { n++; throw new Error('e2e boom'); };
+    const tag = 'e2eOnce' + Date.now();
+    ONCE_OFF_ = false;
+    const r1 = once_(tag, f, ['a']), r2 = once_(tag, f, ['a']), r3 = once_(tag, f, ['b']), r4 = once_(tag, f, ['a'], false);
+    let failed = 0; try { once_(tag + 'x', boom, []); } catch (e) { failed++; } try { once_(tag + 'x', boom, []); } catch (e) { failed++; }
+    ONCE_OFF_ = true;
+    t('Q1 a repeated create returns the first result and runs once', function () { return r1.n === 1 && r2.n === 1 && r3.n === 2 && r4.n === 3 ? true : 'got ' + JSON.stringify([r1.n, r2.n, r3.n, r4.n]); });
+    t('Q2 a failed call is not remembered (runs again)', function () { return failed === 2 && n === 5 ? true : 'failed ' + failed + ', runs ' + n; });
+  })();
   const fid = function (u) { const m = String(u || '').match(/\/d\/([^/]+)/) || String(u || '').match(/id=([^&]+)/); return m ? m[1] : ''; };
   const today = ymd_(new Date());
   const fy = kpiCurrentFy_();
