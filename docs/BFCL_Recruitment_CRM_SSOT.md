@@ -1418,6 +1418,8 @@ All times IST. Every version was published to the same fixed deployment URL. *(i
 
 ### 2026-11-29
 
+**v251 — A backed-out candidate's BGV case is cancelled, so it no longer shows red** (no schema change; `Bgv.gs`, `Config.gs`; ADR-082, ADR-090 untouched). `bgvEnsureCases_` cancelled a case only when the position still showed a backout, or the position's current candidate was someone else. A case is now judged by its own card (its `App_ID`, else its candidate on that position): Withdrawn with a backout date means cancelled, whatever the position shows now. Cancelled cases have no Red/Amber and drop out of the open and late counts. Runs when BGV opens (at most every 10 minutes) and in the daily job, so existing red cases clear on the next sweep. Tested: syntax and duplicate-name gates; the rule was read against the backout paths (replacement, reopen, reversed backout).
+
 **v250 — Busy state clean-up** (no schema change; `App.html`, `.github/scripts/busy-rule.js`, deploy workflow, `Config.gs`; ADR-090, phases 3 and 4). The two local `busy` wrappers in the document and JD panels now use one shared `busyRun`; a deploy gate fails the build if `google.script.run` is used anywhere except `apiCallRaw`, so no new call can bypass the spinner and the duplicate guard.
 
 **v249 — AI-suggested screening questions** (no schema change; `AiSuggestQ.gs`, `Ai.gs`, `App.html`, `Config.gs`; ADR-092). "Suggest more with AI" in the question editor proposes up to 8 questions from the final JD and past confirmed sets of the same department; checks in code; the recruiter reviews and saves. Tested: the code checks (Node), syntax and duplicate-name gates. The Admin can switch the feature off in AI settings (`AI_FEAT_SQGEN`).
