@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Document version** | 1.22 (header brought to v247 on 29 Nov 2026; ADR-090 and the v247 changelog entry added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v247** (`BUILD_ID` 247, 29 Nov 2026) |
+| **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
+| **Describes app version** | **v254** (`BUILD_ID` 254, 29 Nov 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
