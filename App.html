@@ -398,6 +398,8 @@ function failed(e, btn, label) {
     : { note: 'Nothing was saved. What you typed is still on screen.', retry: btn && btn.isConnected ? () => { if (btn.isConnected && !btn.disabled) btn.click(); } : null });
 }
 function busy(btn, on, label) { if (!btn) return; btn.disabled = on; if (label) btn.textContent = label; }
+/** v250: the one wrapper for a button that runs an async action: disabled while it runs, error toast, re-enabled on failure (always = also after success). The spinner itself comes from apiCall. */
+async function busyRun(btn, fn, always) { btn.disabled = true; try { await fn(); if (always) btn.disabled = false; } catch (e) { toast(e, true); btn.disabled = false; } }
 
 try { if (localStorage.getItem('bfcl.rail') === 'mini' && $('#boot')) $('#boot').classList.add('rail-mini'); } catch (e) { }
 /* v225: tell the person when this page is older than the server. Shown once. Nothing reloads by itself: that would lose what is being typed. */
@@ -3951,7 +3953,7 @@ function renderDocFlow(body, F, lineId, after) {
   $$('[data-dview]', body).forEach(b => b.onclick = () => showFile('pdoc:' + b.dataset.dview, () => api('apiDocFile', b.dataset.dview), b, 'View file', 'Hide file'));
   $$('[data-dtext]', body).forEach(b => b.onclick = () => { const v = byId(b.dataset.dtext); docModal('JD v' + v.version, `<div class="jd-text">${esc(v.content)}</div>`); });
   $$('[data-dq]', body).forEach(b => b.onclick = () => { const v = byId(b.dataset.dq); docModal('Screening questions v' + v.version, `<ol class="qlist qview">${v.questions.map(q => `<li><span>${esc(q)}</span></li>`).join('')}</ol>`); });
-  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { toast(e, true); btn.disabled = false; } };
+  const busy = (btn, fn) => busyRun(btn, fn, false);
   if ($('#dvCopy', body)) $('#dvCopy', body).onclick = () => { const v = byId($('#dvShare', body).dataset.id); copyText(message(v.type, v).text); };
   if ($('#dvShare', body)) $('#dvShare', body).onclick = e => busy(e.target, async () => { await api('apiDocShare', e.target.dataset.id, { sharedWith: $('#dvWho', body).value, sharedOn: $('#dvOn', body).value, overrideReason: $('#dvOvr', body) ? $('#dvOvr', body).value : '' }); toast('Marked as shared with the department'); reload(); });
   if ($('#dvReply', body)) $('#dvReply', body).onclick = e => busy(e.target, async () => {
@@ -4572,7 +4574,7 @@ function shareBatchDialog(d, B, after) {
     try { await api('apiScreeningSharedBatch', B.line.id, M.cands.map(c => c.appId), { sharedWith: B.hod.name ? B.hod.name + ' (HOD)' : $('#shTo', d).value, reasons: reasons(), move: $('#shMove', d).checked }); toast($('#shMove', d).checked ? 'Recorded as shared. Cards moved to Shared with dept.' : 'Recorded as shared.'); if (after) after(); }
     catch (e) { recorded = false; toast(e, true); }
   };
-  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (err) { toast(err, true); } btn.disabled = false; };
+  const busy = (btn, fn) => busyRun(btn, fn, true);
   $('#shDl', d).onclick = e => busy(e.target, async () => { const p = await pdfScreeningBatch(B, M); saveBlob(p.blob, p.name); for (const f of await cvs()) saveBlob(new Blob([f.bytes], { type: f.mime }), f.name); progress(''); });
   $('#shCopy', d).onclick = async () => { if (!need()) return; copyText('Subject: ' + $('#shSubj', d).value + '\n\n' + $('#shBody', d).value); await record(); };
   $('#shOut', d).onclick = e => { if (!need()) return; const url = MS_BASE + 'outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent($('#shTo', d).value) + '&subject=' + encodeURIComponent($('#shSubj', d).value) + '&body=' + encodeURIComponent($('#shBody', d).value);

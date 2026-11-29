@@ -1418,6 +1418,8 @@ All times IST. Every version was published to the same fixed deployment URL. *(i
 
 ### 2026-11-29
 
+**v250 — Busy state clean-up** (no schema change; `App.html`, `.github/scripts/busy-rule.js`, deploy workflow, `Config.gs`; ADR-090, phases 3 and 4). The two local `busy` wrappers in the document and JD panels now use one shared `busyRun`; a deploy gate fails the build if `google.script.run` is used anywhere except `apiCallRaw`, so no new call can bypass the spinner and the duplicate guard.
+
 **v249 — AI-suggested screening questions** (no schema change; `AiSuggestQ.gs`, `Ai.gs`, `App.html`, `Config.gs`; ADR-092). "Suggest more with AI" in the question editor proposes up to 8 questions from the final JD and past confirmed sets of the same department; checks in code; the recruiter reviews and saves. Tested: the code checks (Node), syntax and duplicate-name gates. The Admin can switch the feature off in AI settings (`AI_FEAT_SQGEN`).
 
 **v248 — Screening questions must be ready before they are shared** (no schema change; `Pipeline.gs`, `App.html`, `Config.gs`; ADR-091). New `sqLint_` check, "N of M questions ready" in JD & questions, sharing blocked until complete, Head of HR override with a recorded reason. Tested: lint rules (Node), syntax and duplicate-name gates.
