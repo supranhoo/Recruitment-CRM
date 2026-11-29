@@ -1087,7 +1087,7 @@ function pdocClient_(r) {
   return { id: String(r.Doc_ID), type: String(r.Doc_Type), version: Number(r.Version), status: String(r.Status), content: String(r.Doc_Type) === 'SQ' ? '' : String(r.Content || ''),
     questions: qs, items: items, file: String(r.File_URL || ''), source: String(r.Source || ''), sharedOn: ymd_(r.Shared_On), sharedWith: String(r.Shared_With || ''),
     responseOn: ymd_(r.Response_On), response: String(r.Response || ''), comments: String(r.Dept_Comments || ''), finalOn: ymd_(r.Final_On), note: String(r.Note || ''),
-    createdBy: String(r.Created_By || ''), createdOn: ymd_(r.Created_At) };
+    createdBy: String(r.Created_By || ''), createdOn: ymd_(r.Created_At), readiness: items ? sqLint_(items) : null };
 }
 /** Readiness summary used by the pipeline, the posting rule and the to-do engine. */
 function pdocState_(lineId) {
@@ -1194,7 +1194,16 @@ function apiDocShare(docId, d) {
   if (String(r.Doc_Type) === 'SQ' && ymd_(on) < pdocState_(r.Line_ID).jdFinalOn) throw new Error('Questions cannot be shared before the JD was final (' + pdocState_(r.Line_ID).jdFinalOn + ').');
   const who = String(d.sharedWith || '').trim();
   if (!who) throw new Error('Enter who it was shared with (usually the HOD).');
-  return pdocClient_(update_(T.PDOC, docId, { Status: 'Shared', Shared_On: on, Shared_With: clean_(who).slice(0, 200) }, u));
+  const patch = { Status: 'Shared', Shared_On: on, Shared_With: clean_(who).slice(0, 200) };
+  if (String(r.Doc_Type) === 'SQ') {   // v248: questions go to the department only when every one is ready; the Head of HR can share with a recorded reason
+    const lint = sqLint_(sqParse_(String(r.Content || '[]')));
+    if (lint.issues.length) {
+      const reason = String(d.overrideReason || '').trim();
+      if (!reason || !isHeadHr_(u)) throw new Error(lint.ready + ' of ' + lint.total + ' questions are ready. Complete: ' + sqLintText_(lint) + '.' + (isHeadHr_(u) ? ' To share anyway, enter a reason.' : ' The Head of HR can share with a recorded reason.'));
+      patch.Note = clean_('Shared with ' + lint.issues.length + ' incomplete question(s); reason: ' + reason + ' (' + u.email + ')').slice(0, 500);
+    }
+  }
+  return pdocClient_(update_(T.PDOC, docId, patch, u));
 }
 function apiDocRespond(docId, d) {
   const u = currentUser_(); ensureSchema_();
@@ -1248,6 +1257,30 @@ function sqParse_(content) {
     return { id: 'R' + (i + 1), sec: 'R', theme: '', label: String(q).slice(0, 60), q: String(q), type: 'text', need: '', imp: 'I', ko: false, source: '', good: '', watch: '' };
   });
   return (v && Array.isArray(v.items)) ? v.items : [];
+}
+/**
+ * Readiness of a question set (v248, ADR-091). A question is READY when the person who assesses the answer has what they need:
+ *  - eligibility / role-fit text: "What is required" (need) and "What a good answer looks like" (good);
+ *  - number: a minimum or a maximum;
+ *  - yes / no: "What is required" (need);
+ *  - practical (P) questions: always ready (they are not rated).
+ * Returns {total, ready, issues: [{id, label, missing: [..]}]}.
+ */
+function sqLint_(items) {
+  const issues = [];
+  (items || []).forEach(function (it) {
+    if (!it || it.sec === 'P') return;
+    const miss = [];
+    if (it.type === 'number') { if (sqNum_(it.min) === null && sqNum_(it.max) === null) miss.push('a minimum or maximum'); }
+    else if (it.type === 'yesno') { if (!String(it.need || '').trim()) miss.push('what is required'); }
+    else { if (!String(it.need || '').trim()) miss.push('what is required'); if (!String(it.good || '').trim()) miss.push('what a good answer looks like'); }
+    if (miss.length) issues.push({ id: String(it.id || ''), label: String(it.label || it.q || '').slice(0, 60), missing: miss });
+  });
+  const total = (items || []).length;
+  return { total: total, ready: total - issues.length, issues: issues };
+}
+function sqLintText_(l) {
+  return l.issues.slice(0, 6).map(function (i) { return i.id + ' (' + i.missing.join(', ') + ')'; }).join('; ') + (l.issues.length > 6 ? ' and ' + (l.issues.length - 6) + ' more' : '');
 }
 function sqTexts_(content) { return sqParse_(content).map(function (i) { return i.q; }); }
 function sqCut_(s, n) { s = String(s || '').trim(); if (s.length <= n) return s; const c = s.slice(0, n), i = c.lastIndexOf(' '); return (i > n * 0.6 ? c.slice(0, i) : c).replace(/[\s,;:.]+$/, '') + '\u2026'; }
