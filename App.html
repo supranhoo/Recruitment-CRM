@@ -1175,6 +1175,7 @@ function bindDupNote(el) {
 async function cvBulkDialog() {
   const d = cpDlg(`<h2 id="cpTitle">Upload CVs</h2>
     <p class="hint">Choose one or more CVs (PDF, Word, or scanned PDF / JPG / PNG, which are read by OCR). Each is read in your browser, the details are filled in, and duplicates are checked, including archived candidates. Review a CV to check and complete it, or save it straight to the talent pool.</p>
+    <div class="field"><label for="cbPos">Also add to a position (optional)</label><select id="cbPos"><option value="">Talent pool only</option>${(S.positions || []).filter(x => ['Open', 'Offered'].includes(x.Position_Status) && (isLead() || x.Recruiter === S.boot.user.recruiter)).map(x => `<option value="${esc(x.Line_ID)}">${esc((x.MRF_No || x.Line_ID) + ' \u00b7 ' + x.Position)}</option>`).join('')}</select></div>
     <div class="field"><label for="cbFiles">CV files</label><input type="file" id="cbFiles" multiple accept=".pdf,.docx,.doc,.jpg,.jpeg,.png"></div>
     <div id="cbRows"></div>
     <div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button></div>`);
@@ -1189,9 +1190,10 @@ async function cvBulkDialog() {
     $$('[data-pool]', d).forEach(b => b.onclick = async () => {
       const it = items[+b.dataset.pool]; busy(b, true);
       try {
-        const r = await api('apiSaveCandidate', Object.assign({ Sourced_By: S.boot.user.recruiter, Source_Channel: 'Recruiter' }, it.res.fields, { _parsed: it.res.fields, _parseFile: it.file.name, _parseChars: it.res.chars, _profile: it.res.profile || undefined }), false);
+        const lid = $('#cbPos', d).value, ps = lid ? (S.positions || []).find(x => x.Line_ID === lid) : null;
+        const r = await api('apiSaveCandidate', Object.assign({ Sourced_By: S.boot.user.recruiter, Source_Channel: 'Recruiter' }, it.res.fields, ps ? { Line_ID: ps.Line_ID, Position: ps.Position, Dept: ps.Dept } : {}, { _parsed: it.res.fields, _parseFile: it.file.name, _parseChars: it.res.chars, _profile: it.res.profile || undefined }), false);
         if (r.duplicates) { it.status = 'Duplicate found \u2014 review it'; it.res.duplicates = r.duplicates; draw(); return; }
-        try { await uploadCv(r.saved.Candidate_ID, it.file); it.status = 'Saved to the pool as ' + r.saved.Candidate_ID; } catch (e) { it.status = 'Saved as ' + r.saved.Candidate_ID + ', but the CV upload failed'; }
+        try { await uploadCv(r.saved.Candidate_ID, it.file); it.status = (ps ? 'Added to ' + (ps.MRF_No || ps.Line_ID) + ' as ' : 'Saved to the pool as ') + r.saved.Candidate_ID; } catch (e) { it.status = 'Saved as ' + r.saved.Candidate_ID + ', but the CV upload failed'; }
         it.saved = true; S.candStale = true; draw();
       } catch (e) { failed(e, b, 'Save to pool'); }
     });
