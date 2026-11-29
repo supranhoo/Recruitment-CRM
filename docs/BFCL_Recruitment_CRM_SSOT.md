@@ -1122,6 +1122,13 @@ Context: Policy 9.5 (ADR-015) closes the MRF as Replaced and raises `-R1` (a new
 Decision: (1) a backout dated on or after `BACKOUT_REOPEN_FROM` reopens the same line (offer fields cleared, status Open, TAT start unchanged so the clock keeps running, the original approval carries over); (2) every backout stays on record as a dated event on the candidate's card (`backoutEvents_`), because the line's single-value fields are overwritten; (3) existing replacement chains and old reopened lines are not migrated or merged; (4) the written policy clause 9.5 needs the Head of HR's amendment before the setting is filled in.
 Status: **built in v191 and switched off** (the setting is empty). Consequences: until the legacy chains age out two models run side by side; the readers of `MRF.Backout_Date` (KPI backout rate, Daily review, dashboard, weekly e-mail, reassign report, BGV) move to `backoutEvents_` first (Phase 2), the reopen path itself comes last (Phase 3). Rollback: empty the setting.
 
+**ADR-091 — Screening questions go to the department only when every question is ready** (29 Nov, user decision; v248)
+- Problem: questions arrive from several sources (typed, uploaded, AI draft, past sets) and often lack the details the assessor needs, so the AI screening result is not ready to use and the work is redone by hand.
+- Rule (`sqLint_`, Pipeline.gs): eligibility and role-fit text questions need *what is required* and *what a good answer looks like*; number questions need a minimum or a maximum; yes/no questions need *what is required*; practical (P) questions are always ready.
+- `apiDocShare` refuses to share a question set that is not fully ready and names the missing items. The Head of HR (or Admin) can share anyway with a reason, recorded in the version's Note with their email. Validating the department's reply is not gated (it was already shared).
+- The JD & questions panel shows "N of M questions ready" and, for the Head of HR, a reason box. `pdocClient_` returns `readiness` for each question version.
+- No schema change.
+
 **ADR-090 — One busy state for every server call, and a server replay guard for create calls** (29 Nov, user decision; v247)
 - Problem: many screens gave no sign that a save was running, so people clicked again and created duplicates (positions, follow-ups, uploads).
 - Client (App.html `apiCall`): the control that was clicked shows a spinner and ignores clicks until the call ends; an identical write already in flight returns the same promise; a thin progress bar shows for slow calls. Read-only and quiet calls (`apiBuildCheck`, `apiSaveDaySummary`) are exempt; `data-nobusy` opts an element out; `localStorage bfcl.spin = 0` switches it off.
@@ -1403,6 +1410,8 @@ Context: Timely closure alone showed "N of M worked on" and the position reconci
 All times IST. Every version was published to the same fixed deployment URL. *(inferred)* marks contents reconstructed from session notes rather than an explicit release note. Schema numbers are given where recorded. Entries that were headed "Unreleased" before v100 are part of deployment version 99 or earlier. Entries from v100 on carry their release number. The entries dated 7 and 8 Nov 2026 that follow (plan editor, joining date correction, voice screening releases, candidate history) were merged one by one without a new release number and went live together as **v159** (`BUILD_ID` 159, PR #98); their own dates are the dates they were merged.
 
 ### 2026-11-29
+
+**v248 — Screening questions must be ready before they are shared** (no schema change; `Pipeline.gs`, `App.html`, `Config.gs`; ADR-091). New `sqLint_` check, "N of M questions ready" in JD & questions, sharing blocked until complete, Head of HR override with a recorded reason. Tested: lint rules (Node), syntax and duplicate-name gates.
 
 **v247 — Busy spinner on every server call and a replay guard for create calls** (no schema change; `App.html`, `Styles.html`, `Once.gs`, `Api.gs`, `Compliance.gs`, `Ctc.gs`, `Exemptions.gs`, `Pipeline.gs`, `Tasks.gs`, `E2E.gs`, `Config.gs`; ADR-090). The clicked button shows a spinner and cannot be clicked again until the save ends; identical in-flight writes are merged; a progress bar shows for slow calls. On the server 13 create endpoints answer an identical repeat (same person, same arguments, within 60 s) with the first result instead of writing again. Tested: 15 page checks (Playwright) and 13 server checks (Node mock). After deploy the Admin should run e2eTest.
 

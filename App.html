@@ -3902,9 +3902,15 @@ function renderDocFlow(body, F, lineId, after) {
     return { subject: (type === 'JD' ? 'JD for validation: ' : 'Screening questions for confirmation: ') + F.line.position + (F.line.mrf ? ' (' + F.line.mrf + ')' : ''), text };
   };
   const mailUrl = m => MS_BASE + 'outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(F.hod.email) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.text);
+  const sqReadyHtml = (type, v) => {
+    const r = type === 'SQ' && v.readiness; if (!r) return '';
+    if (!r.issues.length) return `<p class="hint">${r.ready} of ${r.total} questions ready.</p>`;
+    return `<div class="note warn-note" style="margin:6px 0"><b>${r.ready} of ${r.total} questions ready.</b> Complete before sharing: ${r.issues.map(i => esc(i.id) + ' (' + esc(i.missing.join(', ')) + ')').join('; ')}.${F.headHr ? `<div class="field"><label for="dvOvr">Share anyway: reason</label><input id="dvOvr" placeholder="Why these can go without the missing details"></div>` : ''}</div>`;
+  };
   const shareForm = (type, v) => { const m = message(type, v); return `<div class="dv-act"><h4>Share v${v.version} with the department</h4>
     <div class="field-grid"><div class="field"><label for="dvWho">Shared with</label><input id="dvWho" value="${esc(F.hod.name ? F.hod.name + ' (HOD)' : '')}" placeholder="e.g. HOD name"></div>
     <div class="field"><label for="dvOn">Shared on</label><input type="date" id="dvOn" value="${today()}" max="${today()}"></div></div>
+    ${sqReadyHtml(type, v)}
     <div class="dv-btns"><button class="btn" id="dvCopy">Copy message</button>${F.hod.email ? `<a class="btn" target="_blank" rel="noopener" href="${esc(mailUrl(m))}">Open in Outlook</a><a class="btn" target="_blank" rel="noopener" href="${esc(teamsChatUrl([F.hod.email], m.text))}">Open Teams chat</a>` : ''}<button class="btn primary" id="dvShare" data-id="${esc(v.id)}">Mark as shared</button></div>
     <p class="hint">${type === 'JD' && v.file ? 'Attach the JD file to the message (View file \u2192 Download). ' : ''}${type === 'SQ' ? 'Attach the questions PDF (Download questions). ' : ''}Reply expected within ${F.replyHours} hours; a to-do reminds you after that.${F.hod.email ? '' : ' Add the HOD\u2019s email in Admin \u2192 HOD contacts to open the message pre-addressed.'}</p></div>`; };
   const waited = v => { const h = (Date.now() - Date.parse(v.sharedOn + 'T00:00:00')) / 3600000; return h > F.replyHours ? ` \u00b7 <b class="dv-late">waiting ${h >= 48 ? Math.floor(h / 24) + ' days' : Math.floor(h) + ' h'}: chase</b>` : ''; };
@@ -3947,7 +3953,7 @@ function renderDocFlow(body, F, lineId, after) {
   $$('[data-dq]', body).forEach(b => b.onclick = () => { const v = byId(b.dataset.dq); docModal('Screening questions v' + v.version, `<ol class="qlist qview">${v.questions.map(q => `<li><span>${esc(q)}</span></li>`).join('')}</ol>`); });
   const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { toast(e, true); btn.disabled = false; } };
   if ($('#dvCopy', body)) $('#dvCopy', body).onclick = () => { const v = byId($('#dvShare', body).dataset.id); copyText(message(v.type, v).text); };
-  if ($('#dvShare', body)) $('#dvShare', body).onclick = e => busy(e.target, async () => { await api('apiDocShare', e.target.dataset.id, { sharedWith: $('#dvWho', body).value, sharedOn: $('#dvOn', body).value }); toast('Marked as shared with the department'); reload(); });
+  if ($('#dvShare', body)) $('#dvShare', body).onclick = e => busy(e.target, async () => { await api('apiDocShare', e.target.dataset.id, { sharedWith: $('#dvWho', body).value, sharedOn: $('#dvOn', body).value, overrideReason: $('#dvOvr', body) ? $('#dvOvr', body).value : '' }); toast('Marked as shared with the department'); reload(); });
   if ($('#dvReply', body)) $('#dvReply', body).onclick = e => busy(e.target, async () => {
     const r = body.querySelector('input[name="dvResp"]:checked');
     if (!r) throw 'Choose Validated or Changes requested.';
