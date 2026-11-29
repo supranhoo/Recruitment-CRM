@@ -207,6 +207,7 @@ body.cv-open{--drawer-w:min(640px,100vw)}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:8px 0 4px}
 .tabs button{border:0;background:none;padding:9px 12px;cursor:pointer;color:var(--ink-2);font-weight:500;border-bottom:2px solid transparent}
 .tabs button[aria-selected="true"]{color:var(--navy);border-bottom-color:var(--navy)}
+.tabs button.btn.primary,.tabs button.btn.primary[aria-selected="true"]{color:#fff}  /* v255: a primary button used as a tab must keep white text on navy */
 .readout{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:var(--paper);border-radius:var(--r-sm);padding:12px}
 .readout div{font-size:13px;color:var(--ink-2)}
 .readout b{display:block;font-family:var(--num);font-size:18px;color:var(--ink)}
