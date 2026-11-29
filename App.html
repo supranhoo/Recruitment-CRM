@@ -9558,25 +9558,46 @@ async function viewPipeline(v) {
     return d;
   };
   const addToPipelineDialog = async () => {
-    const d = dlg(`<h2 id="pdTitle">Add a candidate to ${esc(P.line.Position)}</h2>
-      <div class="field"><label for="pcSearch">Find an existing candidate</label><input id="pcSearch" type="search" placeholder="Name, mobile or email"></div>
-      <div id="pcResults" class="pc-results"><p class="hint">Type at least 3 characters.</p></div>
-      <div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button><button class="btn primary" id="pcNew">New candidate</button></div>`, 'mid');
+    const sel = new Map();   // v252: candidates ticked in the CV bank, kept across searches
+    const d = dlg(`<h2 id="pdTitle">Add candidates to ${esc(P.line.Position)}</h2>
+      <div class="field"><label for="pcSearch">Search the CV bank</label><input id="pcSearch" type="search" placeholder="Name, mobile or email (at least 3 characters)"></div>
+      <label class="chk"><input type="checkbox" id="pcCv"> Only candidates with a CV</label>
+      <div id="pcResults" class="pc-results"><p class="hint">Type at least 3 characters, tick the candidates you want, then add them together.</p></div>
+      <div id="pcOut"></div>
+      <div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button><button class="btn primary" id="pcNew">New candidate</button><button class="btn primary" id="pcAddSel" disabled>Add selected</button></div>`, 'mid');
     $('#pcNew').onclick = () => { d.close(); const L = P.line; candidateDrawer(null, { Line_ID: L.Line_ID, Position: L.Position, Dept: L.Dept }); };
     $('#pcSearch').focus();
+    const upd = () => { const n = sel.size, b = $('#pcAddSel'); if (b) { b.disabled = !n; b.textContent = n ? 'Add ' + n + ' selected' : 'Add selected'; } };
     let pcSeq = 0, pcTimer = null;
     const pcSearch = async raw => {
       const q = raw.trim().toLowerCase(), my = ++pcSeq;
       if (q.length < 3) { late('#pcResults').innerHTML = '<p class="hint">Type at least 3 characters.</p>'; return; }
       late('#pcResults').innerHTML = '<p class="hint">Searching\u2026</p>';
-      let hits; try { hits = (await api('apiSearchCandidates', { q, archived: 'include', size: 12 })).rows; } catch (err) { late('#pcResults').innerHTML = `<p class="hint">${esc(err)}</p>`; return; }
+      let hits; try { hits = (await api('apiSearchCandidates', { q, archived: 'include', size: 30, cv: $('#pcCv').checked ? 'yes' : '' })).rows; } catch (err) { late('#pcResults').innerHTML = `<p class="hint">${esc(err)}</p>`; return; }
       if (my !== pcSeq || !$('#pcResults')) return;
-      late('#pcResults').innerHTML = hits.length ? hits.map(c => `<button class="pc-hit" data-id="${esc(c.Candidate_ID)}"><b>${esc(c.Name)}</b><span class="sub">${esc(c.Candidate_ID)} \u00b7 ${esc(c.Position)} \u00b7 ${esc(c.Mobile)}${c._archived ? ' \u00b7 archived, restored when added' : ''}</span></button>`).join('') : '<p class="hint">No match. Use New candidate.</p>';
-      $$('.pc-hit', d).forEach(b => b.onclick = async () => {
-        try { await api('apiAddToPipeline', b.dataset.id, f.line); d.close(); toast('Added to the pipeline'); reload(await api('apiPipeline', f.line)); } catch (err) { toast(err, true); }
-      });
+      late('#pcResults').innerHTML = hits.length ? `<label class="chk"><input type="checkbox" id="pcAll"> Tick all ${hits.length} shown</label>` + hits.map(c => `<label class="pc-hit"><input type="checkbox" data-id="${esc(c.Candidate_ID)}" ${sel.has(c.Candidate_ID) ? 'checked' : ''}> <b>${esc(c.Name)}</b><span class="sub">${esc(c.Candidate_ID)} \u00b7 ${esc(c.Position)} \u00b7 ${esc(c.Mobile)}${c.CV_File_URL ? ' \u00b7 CV' : ''}${c._archived ? ' \u00b7 archived, restored when added' : ''}</span></label>`).join('') : '<p class="hint">No match. Use New candidate.</p>';
+      const boxes = $$('input[data-id]', d), tick = (b, on) => { b.checked = on; const id = b.dataset.id; if (on) sel.set(id, hits.find(h => h.Candidate_ID === id).Name); else sel.delete(id); };
+      boxes.forEach(b => b.onchange = () => { tick(b, b.checked); upd(); });
+      if ($('#pcAll', d)) $('#pcAll', d).onchange = e => { boxes.forEach(b => tick(b, e.target.checked)); upd(); };
     };
     $('#pcSearch').oninput = e => { clearTimeout(pcTimer); pcTimer = setTimeout(() => pcSearch(e.target.value), 300); };
+    $('#pcCv').onchange = () => pcSearch($('#pcSearch').value);
+    $('#pcAddSel').onclick = async e => {
+      const ids = [...sel.keys()], btn = e.target, res = [];
+      btn.disabled = true; $('#pcSearch').disabled = true;
+      try {
+        for (let k = 0; k < ids.length; k += 25) {
+          btn.textContent = 'Adding ' + Math.min(k + 25, ids.length) + ' of ' + ids.length + '\u2026';
+          const r = await api('apiAddManyToPipeline', f.line, ids.slice(k, k + 25)); res.push(...r.results);
+        }
+      } catch (err) { toast(err, true); }
+      const by = s => res.filter(x => x.status === s), done = new Set(res.map(x => x.id));
+      by('added').concat(by('already')).forEach(x => sel.delete(x.id));
+      S.candStale = true;
+      late('#pcOut').innerHTML = `<div class="note"><b>${by('added').length} added</b>${by('already').length ? ' \u00b7 ' + by('already').length + ' already in this pipeline' : ''}${by('skipped').length ? ' \u00b7 <span class="miss">' + by('skipped').length + ' not added</span>' : ''}${ids.length > done.size ? ' \u00b7 <span class="miss">' + (ids.length - done.size) + ' not reached, try again</span>' : ''}${by('skipped').length ? '<ul class="work" style="margin:6px 0 0">' + by('skipped').map(x => `<li>${esc(x.name || x.id)}: ${esc(x.reason)}</li>`).join('') + '</ul>' : ''}</div>`;
+      $('#pcSearch').disabled = false; upd(); pcSearch($('#pcSearch').value);
+      if (by('added').length) reload(await api('apiPipeline', f.line));
+    };
   };
   const questionsDialog = () => {
     let qs = P.questions.slice();

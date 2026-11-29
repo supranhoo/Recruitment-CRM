@@ -211,6 +211,35 @@ function apiAddToPipelineRun_(candidateId, lineId) {
 }
 
 /**
+ * Adds several candidates from the CV bank to one position (v252, ADR-093). One result per candidate, so one bad row never stops the rest:
+ * { results: [{ id, name, status: 'added' | 'already' | 'skipped', reason }], added, already, skipped }.
+ * At most ADD_MANY_MAX_ per call (the page sends larger selections in chunks). Each candidate goes through the same checks as the single add.
+ */
+const ADD_MANY_MAX_ = 25;
+function apiAddManyToPipeline(lineId, candidateIds) { return once_('apiAddManyToPipeline', apiAddManyToPipelineRun_, arguments); }
+function apiAddManyToPipelineRun_(lineId, candidateIds) {
+  const u = currentUser_(); ensureSchema_();
+  requireActiveLine_(requireOnPosition_(u, lineId));
+  const ids = [], seen = {};
+  (Array.isArray(candidateIds) ? candidateIds : []).forEach(function (x) { const id = String(x || '').trim(); if (id && !seen[id]) { seen[id] = 1; ids.push(id); } });
+  if (!ids.length) throw new Error('Choose at least one candidate.');
+  if (ids.length > ADD_MANY_MAX_) throw new Error('Add at most ' + ADD_MANY_MAX_ + ' candidates at a time.');
+  const names = {}; readTable_(T.CAND.name).rows.forEach(function (c) { names[c.Candidate_ID] = String(c.Name || ''); });
+  const out = { results: [], added: 0, already: 0, skipped: 0 };
+  ids.forEach(function (id) {
+    const r = { id: id, name: names[id] || '', status: 'added', reason: '' };
+    try { apiAddToPipelineRun_(id, lineId); out.added++; }
+    catch (e) {
+      const m = String(e && e.message || e).replace(/^Error:\s*/, '');
+      if (/already in this position/i.test(m)) { r.status = 'already'; out.already++; } else { r.status = 'skipped'; out.skipped++; }
+      r.reason = m.slice(0, 200);
+    }
+    out.results.push(r);
+  });
+  return out;
+}
+
+/**
  * The writes that take a card from one position to another (v216, lifted out of apiMoveToLine so the two actions cannot drift): its interviews,
  * follow-ups, screenings and voice calls first, then the candidate's own position when it is the old one, and the card last. `extra` is merged into
  * the card's own update (the bring-back action sets Status Active there). The caller has done every check and writes the history line.
