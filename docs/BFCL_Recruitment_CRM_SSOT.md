@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Document version** | 1.21 (drift check of 8 Nov 2026 applied; see `2026-11-08_DRIFT_REPORT.md` for what was found) |
-| **Describes app version** | **v167** (`BUILD_ID` 167, 8 Nov 2026; v159 was the first release after v158) |
-| **Database schema version** | **50** (Script Property `SCHEMA_V`) |
+| **Document version** | 1.22 (header brought to v247 on 29 Nov 2026; ADR-090 and the v247 changelog entry added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
+| **Describes app version** | **v247** (`BUILD_ID` 247, 29 Nov 2026) |
+| **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
 | **Policy basis** | BFCL Recruitment Policy, Version 2.0, effective 16 July 2026, revision due 01 May 2027 |
