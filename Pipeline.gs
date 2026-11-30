@@ -153,7 +153,7 @@ function apiPipelineRun_(lineId) {
   const boEv = backoutEventsFrom_([line], readTable_(T.APP.name).rows.filter(function (a) { return a.Line_ID === lineId; })).filter(function (e) { return e.source === 'card'; });
   const boNames = boEv.length ? candNamesSlim_(boEv.map(function (e) { return e.candidate; })) : {};
   return { backouts: boEv.map(function (e) { return { date: e.date, app: e.app, name: String((boNames[e.candidate] || {}).Name || e.candidate), reason: e.reason }; }), reopenFrom: reopenFrom_(),
-    line: l, questions: qs, docs: pdocState_(lineId), hasFinalSq: !!sqFinalFor_(lineId), hod: hodOf_(line.Dept), apps: apps, posts: posts, stages: STAGES, names: STAGE_NAMES, docSections: isFast_(line) ? FAST_DOC_SECTIONS_ : DOC_SECTIONS, route: routeOf_(line), fastStages: FAST_STAGES_, now: Date.now(), interviews: interviewsFor_(lineId) };
+    line: l, questions: qs, qItems: sqParse_(line.Screening_Questions), docs: pdocState_(lineId), hasFinalSq: !!sqFinalFor_(lineId), hod: hodOf_(line.Dept), apps: apps, posts: posts, stages: STAGES, names: STAGE_NAMES, docSections: isFast_(line) ? FAST_DOC_SECTIONS_ : DOC_SECTIONS, route: routeOf_(line), fastStages: FAST_STAGES_, now: Date.now(), interviews: interviewsFor_(lineId) };
 }
 
 /**
@@ -922,8 +922,13 @@ function apiSaveScreeningQuestionsRun_(lineId, questions, confirmedOn) {
   const u = currentUser_(); ensureSchema_();
   const line = requireLineEdit_(u, lineId);
   if (confirmedOn) throw new Error('Record the department\u2019s confirmation in JD & questions (share the questions, then record their reply).');
-  const raw = Array.isArray(questions) ? (questions.length && typeof questions[0] === 'object' ? questions : sqParse_(questions)) : (questions && questions.items) || [];
+  let raw = Array.isArray(questions) ? (questions.length && typeof questions[0] === 'object' ? questions : sqParse_(questions)) : (questions && questions.items) || [];
   if (!raw.length) throw new Error('Add at least one screening question.');
+  if (Array.isArray(questions) && questions.length && typeof questions[0] !== 'object') {
+    // v256: a plain list of question texts (the old editor, a cached page) must not wipe the details already written. A question whose text is unchanged keeps its full item (section, type, what is needed, limits, importance, knock-out, notes).
+    const have = {}; sqParse_(String(line.Screening_Questions || '[]')).forEach(function (it) { have[String(it.q || '').trim().toLowerCase()] = it; });
+    raw = raw.map(function (it) { return have[String(it.q || '').trim().toLowerCase()] || it; });
+  }
   const items = sqNormalize_(raw);
   pdocAdd_(u, lineId, 'SQ', { content: JSON.stringify({ v: 2, items: items }), source: 'Written in the CRM' });
   const rec = lineOf_(lineId);
