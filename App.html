@@ -9588,7 +9588,7 @@ async function viewPipeline(v) {
         <div class="jd-text">${esc(L.JD_Text)}</div><div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button></div>`, true);
       else if (k === 'qs') {
         const d = dlg(`<h2 id="pdTitle">Screening questions</h2><p class="hint">${esc(L.Position || '')} \u00b7 ${L.SQ_Confirmed_Date ? 'confirmed by the department on ' + fmtDate(L.SQ_Confirmed_Date) : 'not confirmed by the department yet'}</p>
-          <ol class="qlist qview">${P.questions.map(q => `<li><span>${esc(q)}</span></li>`).join('')}</ol>
+          <ol class="qlist qview">${(P.qItems && P.qItems.length ? P.qItems : P.questions.map(q => ({ q }))).map(it => `<li><span>${esc(it.q)}${it.sec && it.sec !== 'P' ? `<span class="sub">${esc(SQ_SEC_LABEL[it.sec] || '')} \u00b7 ${esc(SQ_TYPE_LABEL[it.type || 'text'] || '')}${it.imp ? ' \u00b7 ' + esc(IMP_LABEL[it.imp] || '') : ''}${it.ko ? ' \u00b7 knock-out' : ''}${it.need ? ' \u00b7 needed: ' + esc(it.need) : ''}${it.type === 'number' && (it.min != null || it.max != null) ? ' \u00b7 ' + (it.min != null ? 'min ' + esc(it.min) : '') + (it.max != null ? ' max ' + esc(it.max) : '') : ''}${it.type === 'yesno' && it.expect ? ' \u00b7 expected: ' + esc(it.expect) : ''}</span>` : ''}</span></li>`).join('')}</ol>
           <div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button>${canEdit ? '<button class="btn primary" id="qEditGo">Edit questions</button>' : ''}</div>`, 'mid');
         if ($('#qEditGo', d)) $('#qEditGo', d).onclick = () => questionsDialog();
       }
@@ -9716,17 +9716,13 @@ async function viewPipeline(v) {
       if (by('added').length) reload(await api('apiPipeline', f.line));
     };
   };
+  /* v256: the pipeline edits the SAME structured set as JD & questions (section, type, what is needed, limits, importance, knock-out), so nothing is lost on save. */
   const questionsDialog = () => {
-    let qs = P.questions.slice();
-    const d = dlg(`<h2 id="pdTitle">Screening questions</h2><p class="hint">Asked by the recruiter at screening; answers are saved with each candidate.</p>
-      <ol id="qList" class="qlist"></ol><div class="task-add"><input id="qNew" placeholder="Add a question and press Enter" aria-label="New question"><button class="btn" id="qAdd">Add</button></div>
-      <p class="hint" style="margin-top:12px">${P.docs.jdFinal ? 'Saving creates a new version to share with the department in <b>JD &amp; questions</b>.' : '<b>The JD is not final yet.</b> Questions are written once the department has validated the JD.'}</p>
-      <div class="drawer-actions" style="position:static"><button class="btn" data-close>Cancel</button><button class="btn primary" id="qSave">Save questions</button></div>`, 'mid');
-    const draw = () => { late('#qList').innerHTML = qs.map((q, i) => `<li><span>${esc(q)}</span><button class="icon-btn" data-i="${i}" aria-label="Remove question">\u00d7</button></li>`).join('') || '<li class="hint">No questions yet.</li>'; $$('#qList [data-i]').forEach(b => b.onclick = () => { qs.splice(+b.dataset.i, 1); draw(); }); };
-    const add = () => { const t = $('#qNew').value.trim(); if (t) { qs.push(t); $('#qNew').value = ''; draw(); } };
-    $('#qAdd').onclick = add; $('#qNew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
-    $('#qSave').onclick = async () => { try { const r = await api('apiSaveScreeningQuestions', f.line, qs); P.questions = r.questions; P.line.SQ_Confirmed_Date = r.confirmed; P.docs = r.state; refreshLine(f.line); d.close(); toast('Questions saved as a new version. Share them in JD & questions.'); renderBoard(); } catch (e) { toast(e, true); } };
-    draw();
+    const d = dlg(`<h2 id="pdTitle">Screening questions</h2><p class="hint">Asked by the recruiter at screening; answers are saved with each candidate. ${P.docs.jdFinal ? 'Saving creates a new version to share with the department in <b>JD &amp; questions</b>.' : '<b>The JD is not final yet.</b> Questions are written once the department has validated the JD.'}</p>
+      <div id="sqHost"></div><div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button></div>`, 'wide');
+    const seed = (P.qItems && P.qItems.length) ? P.qItems : P.questions.map(q => ({ sec: 'R', q, type: 'text', imp: 'I' }));
+    mountSqEditor($('#sqHost', d), seed, { draft: P.docs.jdFinal ? () => api('apiSqDraft', f.line) : null, suggest: P.docs.jdFinal && aiFeatureOn('sqgen') ? cur => api('apiAiSuggestQuestions', f.line, cur) : null,
+      onSave: async items => { const r = await api('apiSaveScreeningQuestions', f.line, items); P.questions = r.questions; P.qItems = r.items; P.line.SQ_Confirmed_Date = r.confirmed; P.docs = r.state; refreshLine(f.line); d.close(); toast('Questions saved as a new version. Share them in JD & questions.'); renderBoard(); } });
   };
   const postsDialog = () => {
     const fields = [{ k: 'Post_Type', l: 'Type', t: 'select', opts: ['External', 'Internal (IJP)', 'Referral drive', 'Consultant'], noBlank: true },
