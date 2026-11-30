@@ -1827,7 +1827,7 @@ async function exemptSectionInto(el, p, afterChange) {
         <div class="field" data-for="Pause" hidden><label for="texFrom">Paused from *</label><input id="texFrom" type="date" max="${today()}"></div>
         <div class="field" data-for="Pause" hidden><label for="texTo">Paused to *</label><input id="texTo" type="date" max="${today()}"></div>
         <div class="field wide"><label for="texRemark">Remark *</label><textarea id="texRemark" placeholder="What happened, when, and who agreed (e.g. HOD on leave 3–10 Oct, feedback on 4 CVs pending)"></textarea></div>
-        <div class="field wide"><label>Proof <span id="texProofReq"></span></label><input type="file" class="att-input" data-field="Proof_File" id="texProof" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"><span class="hint">Email, HOD note or approval showing the reason. PDF, Word, JPG or PNG.</span></div>
+        <div class="field wide"><label for="texProof">Proof <span id="texProofReq"></span></label><input type="file" class="att-input" data-field="Proof_File" id="texProof" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"><span class="hint">Email, HOD note or approval showing the reason. PDF, Word, JPG or PNG.</span></div>
       </div></fieldset>
       <div class="btn-row"><button class="btn" id="texCancel">Cancel</button>${X.canRequest ? '<button class="btn" id="texSend">Send for approval</button>' : ''}${X.canDecide ? '<button class="btn primary" id="texGrant">Grant now</button>' : ''}</div></div></section>`;
     const run = async (b, fn, done) => { if (b) b.disabled = true; try { await fn(); if (done) toast(done); await afterChange(); } catch (e) { toast(e, true); } await load(); };
@@ -4033,7 +4033,7 @@ function renderDocFlow(body, F, lineId, after) {
     <div class="field wide"><label for="dvComm">Department\u2019s comments / changes asked for</label><textarea id="dvComm" rows="3" placeholder="Required when changes are requested"></textarea></div>
     <div class="dv-btns"><button class="btn primary" id="dvReply" data-id="${esc(v.id)}">Save reply</button></div></div>`;
   const jdAdd = label => `<div class="dv-act"><h4>${label}</h4><div class="dv-btns"><button class="btn" id="dvMake">Create JD from JD Master</button><button class="btn" id="dvPick">Choose from JD folder</button><label class="btn" for="dvUp">Upload file</label><input type="file" id="dvUp" accept=".pdf,.doc,.docx" hidden><button class="btn" id="dvType">Type the JD</button></div>
-    <div id="dvTypeBox" hidden><textarea id="dvText" rows="7" placeholder="Key responsibilities, qualification, experience\u2026">${esc(jd && jd.content ? jd.content : '')}</textarea><div class="dv-btns"><button class="btn primary" id="dvTextSave">Save as new version</button></div></div></div>`;
+    <div id="dvTypeBox" hidden><textarea id="dvText" aria-label="Job description text" rows="7" placeholder="Key responsibilities, qualification, experience\u2026">${esc(jd && jd.content ? jd.content : '')}</textarea><div class="dv-btns"><button class="btn primary" id="dvTextSave">Save as new version</button></div></div></div>`;
   let edSeed = null;
   const sqEdit = (items, label) => { edSeed = items || []; return `<div class="dv-act"><h4>${label}</h4><div id="dvSqEd"></div></div>`; };
   let jdAct = '', sqAct = '';
@@ -4489,7 +4489,7 @@ async function openShareDept(appId, after) {
       <div class="sh-file"><span class="sh-ic">PDF</span><div>Screening \u2013 ${esc(c.name)} \u2013 ${esc(SD.line.mrf || SD.line.id)}.pdf<small>answers and fitment, generated now</small></div></div></div>
     <div class="sh-lab">Message</div>
     <div class="sh-mail"><label><span>To</span><input id="shTo" value="${esc(SD.hod.email)}" placeholder="HOD email (add it in Admin \u2192 HOD contacts)"></label>
-      <label><span>Subject</span><input id="shSubj" value="${esc(subject)}"></label><textarea id="shBody" rows="10">${esc(bodyText)}</textarea></div>
+      <label><span>Subject</span><input id="shSubj" value="${esc(subject)}"></label><textarea id="shBody" aria-label="Message" rows="10">${esc(bodyText)}</textarea></div>
     ${ne ? `<div class="field wide sh-reason"><label for="shWhy">Reason for sharing a candidate who did not meet a knock-out</label><input id="shWhy" placeholder="Recorded with the screening"></div>` : ''}
     <p class="hint sh-hint"><b>Open in Outlook app</b> downloads a draft with the recipient, subject, message and both files already attached: open it with Outlook (the first time, right-click it, Open with, Outlook). <b>Open in Outlook (web)</b> fills in the message at outlook.office.com and downloads the two files to drag in.</p>
     <div class="sh-foot"><label class="sh-ck"><input type="checkbox" id="shMove"${STAGE_BEFORE_SHARED(SD.stage) ? ' checked' : ' disabled'}> Move to \u201cShared with dept\u201d${STAGE_BEFORE_SHARED(SD.stage) ? '' : ' (already there)'}</label>
@@ -4667,7 +4667,7 @@ function shareBatchDialog(d, B, after) {
     ${M.olderN ? `<div class="note">${M.olderN} candidate${M.olderN === 1 ? ' was' : 's were'} screened on older questions. The comparison follows the newest questions (v${M.version}); older screenings are marked and show “not asked” where a question is new.</div>` : ''}
     <div class="sh-lab">Message</div>
     <div class="sh-mail"><label><span>To</span><input id="shTo" value="${esc(B.hod.email)}" placeholder="HOD email (add it in Admin → HOD contacts)"></label>
-      <label><span>Subject</span><input id="shSubj" value="${esc(subject)}"></label><textarea id="shBody" rows="12">${esc(shareBatchBody(B, M, first, due, S.boot.user.name || ''))}</textarea></div>
+      <label><span>Subject</span><input id="shSubj" value="${esc(subject)}"></label><textarea id="shBody" aria-label="Message" rows="12">${esc(shareBatchBody(B, M, first, due, S.boot.user.name || ''))}</textarea></div>
     ${kos.map(c => `<div class="field wide sh-reason"><label for="shW${c.n}">Reason for sharing ${esc(c.name)}, who did not meet a knock-out</label><input id="shW${c.n}" class="shw" data-app="${esc(c.appId)}" placeholder="Recorded with the screening"></div>`).join('')}
     <p class="hint sh-hint" id="shSize"></p>
     <div class="sh-foot"><label class="sh-ck"><input type="checkbox" id="shMove" checked> Move to “Shared with dept” (cards not there yet)</label>
@@ -6064,7 +6064,7 @@ async function viewMyDay(v) {
     <section class="panel" id="mdFunnel"><h2>Funnel for ${fmtDate(f.date)}</h2>${dayFunnelHtml(data.stages, r.funnel, r.people, r.interviews)}${scorecardNote(data)}</section>
     <div class="two" style="margin-top:20px">
       <section class="panel"><h2>Overview of the day</h2>
-        <textarea id="mdNote" class="day-note" placeholder="What did you get done? What is blocked, and what is next?" ${editable ? '' : 'readonly'}>${esc(r.overview)}</textarea>
+        <textarea id="mdNote" aria-label="Day note" class="day-note" placeholder="What did you get done? What is blocked, and what is next?" ${editable ? '' : 'readonly'}>${esc(r.overview)}</textarea>
         <h2 style="margin-top:18px">My own tasks</h2>
         <ul class="tasks" id="mdTasks"></ul>
         ${editable ? '<div class="task-add"><input id="mdNewTask" placeholder="Add a task and press Enter" aria-label="New task"><button class="btn" id="mdAdd">Add</button></div>' : '<p class="hint">Days older than yesterday are read-only.</p>'}
@@ -7338,7 +7338,7 @@ async function openBgvCase(id, after) {
       <div class="table-wrap"><table class="bgv-checks"><thead><tr><th>Check</th><th>About (employer, institute, address)</th><th>Period</th><th>Status</th><th>Finding</th><th></th></tr></thead><tbody>
         ${X.checks.map(k => `<tr data-ck="${esc(k.id)}"><td><b>${esc(k.type)}</b></td><td><input class="ck-subject" value="${esc(k.subject)}" ${closed ? 'disabled' : ''}></td><td><input class="ck-period" value="${esc(k.period)}" ${closed ? 'disabled' : ''}></td>
           <td><select class="ck-status" ${closed ? 'disabled' : ''}>${opts(X.checkStatuses, k.status, false)}</select></td><td><input class="ck-finding" value="${esc(k.finding)}" ${closed ? 'disabled' : ''}></td><td>${closed ? '' : '<button class="btn sm ck-save">Save</button>'}</td></tr>`).join('')}</tbody></table></div>
-      ${closed ? '' : `<div class="rs-row"><select id="bkType" aria-label="Add a check">${opts(X.optionalChecks.concat(X.rules.defaultChecks).filter((t, i, a) => a.indexOf(t) === i).map(t => [t, t]), '', true)}</select><input id="bkSubject" placeholder="About (employer, institute, address)" style="flex:1;min-width:200px"><button class="btn sm" id="bkAdd">Add check</button></div>`}
+      ${closed ? '' : `<div class="rs-row"><select id="bkType" aria-label="Add a check">${opts(X.optionalChecks.concat(X.rules.defaultChecks).filter((t, i, a) => a.indexOf(t) === i).map(t => [t, t]), '', true)}</select><input id="bkSubject" aria-label="Check subject" placeholder="About (employer, institute, address)" style="flex:1;min-width:200px"><button class="btn sm" id="bkAdd">Add check</button></div>`}
       <h4>Result</h4>
       <div class="grid"><div class="field"><label for="boOutcome">Outcome</label><select id="boOutcome" ${closed && !X.lead ? 'disabled' : ''}>${opts(X.outcomes, c.outcome, true)}</select></div>
         <div class="field"><label>Decision (Head of HR)</label><div class="bgv-dec">${c.decision ? `<b>${esc(c.decision)}</b><span class="sub">${esc(String(c.decisionBy).split('@')[0])} · ${fmtDate(c.decisionOn)}${c.decisionNote ? ' · ' + esc(c.decisionNote) : ''}</span>` : ['Minor discrepancy', 'Major discrepancy', 'Unable to verify'].includes(c.outcome) ? '<span class="miss">Waiting for the Head of HR</span>' : '<span class="sub">Not needed for a clear result</span>'}</div></div></div>
@@ -7350,7 +7350,7 @@ async function openBgvCase(id, after) {
       <div class="drawer-actions" style="position:static;margin-top:0" ${c.purged ? 'hidden' : ''}><button class="btn" id="bdUp">Upload chosen files</button></div>
       <h4>Timeline</h4>
       ${(X.templates || []).length ? `<div class="rs-row"><select id="bmTpl" aria-label="Email template">${opts(X.templates.map(t => [t.id, t.label]), '', true)}</select><button class="btn sm" id="bmMail" disabled>Email\u2026</button><span class="hint">Fills the wording in; you send it from your own email.</span></div>` : ''}
-      <div class="rs-row"><select id="blKind" aria-label="Kind of entry">${opts(X.logKinds, 'Note', false)}</select><input id="blNote" placeholder="What happened, who was spoken to, when to chase next" style="flex:1;min-width:220px" maxlength="500"><button class="btn sm" id="blAdd">Add</button></div>
+      <div class="rs-row"><select id="blKind" aria-label="Kind of entry">${opts(X.logKinds, 'Note', false)}</select><input id="blNote" aria-label="Log entry" placeholder="What happened, who was spoken to, when to chase next" style="flex:1;min-width:220px" maxlength="500"><button class="btn sm" id="blAdd">Add</button></div>
       <ol class="hist bgv-log">${X.log.map(l => `<li><b>${esc(l.kind)}</b>${l.to ? ` · ${l.from ? esc(l.from) + ' → ' : ''}${esc(l.to)}` : ''} <span class="sub">${esc(l.at)} · ${esc(String(l.by).split('@')[0])}</span>${l.note ? `<div>${esc(l.note)}</div>` : ''}</li>`).join('')}</ol>`;
     wire(X);
   };
@@ -7566,7 +7566,7 @@ async function bgvGovernTab(el, B, v) {
     <section class="panel" style="margin-top:16px"><div class="dp-h"><h2>Retention</h2><button class="btn sm" id="gvCsv">Download list</button></div>
       <p class="hint" style="margin-top:0">Reports are kept <b>${R.years} years</b> after the case closes; data of candidates who did not join <b>${R.months} months</b> (Rules tab). A purge deletes the files (they go to the Drive bin), blanks the candidate’s name, findings and notes, and keeps the dates, status and result so the reports still add up. ${R.purged ? `${R.purged} case${R.purged === 1 ? ' is' : 's are'} already purged.` : ''}</p>
       ${R.due.length ? `<div class="table-wrap"><table class="bgv-table">${head(G.admin)}<tbody>${R.due.map(x => row(x, G.admin)).join('')}</tbody></table></div>
-        ${G.admin ? `<div class="rs-row"><label class="chk"><input type="checkbox" id="gvAll"> Select all (${R.due.length})</label><input id="gvReason" placeholder="Reason or approval reference (needed)" maxlength="200" style="flex:1;min-width:240px"><button class="btn primary" id="gvPurge" disabled>Purge now</button></div>` : '<p class="hint">Only the admin can purge.</p>'}`
+        ${G.admin ? `<div class="rs-row"><label class="chk"><input type="checkbox" id="gvAll"> Select all (${R.due.length})</label><input id="gvReason" aria-label="Reason or approval reference" placeholder="Reason or approval reference (needed)" maxlength="200" style="flex:1;min-width:240px"><button class="btn primary" id="gvPurge" disabled>Purge now</button></div>` : '<p class="hint">Only the admin can purge.</p>'}`
         : '<div class="empty">Nothing is past retention.</div>'}
       ${R.upcoming.length ? `<details style="margin-top:12px"><summary>${R.upcoming.length} more due within 60 days</summary><div class="table-wrap"><table class="bgv-table">${head(false)}<tbody>${R.upcoming.map(x => row(x, false)).join('')}</tbody></table></div></details>` : ''}</section>
     ${G.audit ? `<section class="panel" style="margin-top:16px"><div class="dp-h"><h2>Audit export</h2></div>
@@ -9076,7 +9076,7 @@ function ctcLetter(c, R, onIssued) {
       : 'Check the letter, then issue it. Issuing locks the figures and keeps the PDF in Drive; downloads are available only for issued letters.';
     const note = c.status === 'Draft' && c.decisionNote ? `<div class="ctc-status warn" style="margin:0 0 10px">Returned by ${esc(c.decidedBy)}: ${esc(c.decisionNote)}</div>` : '';
     const btns = issued ? `<button class="btn" id="ctlPng">Download image</button><button class="btn primary" id="ctlPdf">Download PDF</button>`
-      : pending ? `${approver ? `<input id="ctlNote" class="ctl-note" placeholder="Note to the maker (needed to return it)" maxlength="500"><button class="btn" id="ctlReturn">Return</button><button class="btn primary" id="ctlApprove">Approve and issue</button>` : ''}${mine ? '<button class="btn" id="ctlWithdraw">Withdraw</button>' : ''}`
+      : pending ? `${approver ? `<input id="ctlNote" class="ctl-note" aria-label="Note to the maker" placeholder="Note to the maker (needed to return it)" maxlength="500"><button class="btn" id="ctlReturn">Return</button><button class="btn primary" id="ctlApprove">Approve and issue</button>` : ''}${mine ? '<button class="btn" id="ctlWithdraw">Withdraw</button>' : ''}`
       : needsApproval ? '<button class="btn primary" id="ctlSubmit">Submit for approval</button>' : '<button class="btn primary" id="ctlIssue">Issue letter</button>';
     d.innerHTML = `<div class="dp-h"><h2 id="ctlTitle">Letter · ${esc(c.id)}</h2><span class="ctc-st ${ctcStClass(c.status)}">${esc(CTC_STATUS[c.status] || c.status)}</span>${picker}</div>${note}
       <div class="ctl-view"><div class="ctl-scale">${html}</div></div>
@@ -9670,7 +9670,7 @@ async function viewPipeline(v) {
   const addToPipelineDialog = async () => {
     const sel = new Map();   // v252: candidates ticked in the CV bank, kept across searches
     const d = dlg(`<h2 id="pdTitle">Add candidates to ${esc(P.line.Position)}</h2>
-      <div class="tabs" role="tablist" style="margin:0 0 10px"><button class="btn sm primary" role="tab" id="pcTabA" aria-selected="true">From the CV bank</button> <button class="btn sm" role="tab" id="pcTabB" aria-selected="false">From my computer</button></div>
+      <div class="tabs" role="tablist" style="margin:0 0 12px"><button role="tab" id="pcTabA" aria-selected="true">From the CV bank</button><button role="tab" id="pcTabB" aria-selected="false">From my computer</button></div>
       <div id="pcPaneA">
       <div class="field"><label for="pcSearch">Search the CV bank</label><input id="pcSearch" type="search" placeholder="Name, mobile or email (at least 3 characters)"></div>
       <label class="chk"><input type="checkbox" id="pcCv"> Only candidates with a CV</label>
@@ -9679,7 +9679,7 @@ async function viewPipeline(v) {
       <div id="pcPaneB" hidden></div>
       <div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button><button class="btn primary" id="pcNew">New candidate</button><button class="btn primary" id="pcAddSel" disabled>Add selected</button></div>`, 'wide');
     let tabBBuilt = false;
-    const tab = b => { $('#pcPaneA').hidden = b; $('#pcPaneB').hidden = !b; $('#pcAddSel').hidden = b; $('#pcNew').hidden = b; $('#pcTabA').classList.toggle('primary', !b); $('#pcTabB').classList.toggle('primary', b); $('#pcTabA').setAttribute('aria-selected', String(!b)); $('#pcTabB').setAttribute('aria-selected', String(b));
+    const tab = b => { $('#pcPaneA').hidden = b; $('#pcPaneB').hidden = !b; $('#pcAddSel').hidden = b; $('#pcNew').hidden = b; $('#pcTabA').setAttribute('aria-selected', String(!b)); $('#pcTabB').setAttribute('aria-selected', String(b));
       if (b && !tabBBuilt) { tabBBuilt = true; pcComputerTab($('#pcPaneB'), f.line, P.line, async () => { try { reload(await api('apiPipeline', f.line)); } catch (e) { } }); } };
     $('#pcTabA').onclick = () => tab(false); $('#pcTabB').onclick = () => tab(true);
     $('#pcNew').onclick = () => { d.close(); const L = P.line; candidateDrawer(null, { Line_ID: L.Line_ID, Position: L.Position, Dept: L.Dept }); };
