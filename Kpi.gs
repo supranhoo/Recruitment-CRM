@@ -209,7 +209,7 @@ function kpiRecon_(month, recruiter, kpi, noVia) {
     let bucket;
     if (!d) { const t = kpiTargetFor_(l, kpi, targets, rec, clk); if (t && !levelMatch_(t.levels, l.Grade)) return; bucket = 'notarget'; }
     else bucket = kpiMonthStatus_(clk, d, month, clk.today).why;
-    const it = { id: l.Line_ID, mrf: String(l.MRF_No), position: String(l.Position), grade: String(l.Grade), recruiter: rec, status: 'Handed over', receipt: vs.from, doj: '' };
+    const it = { id: l.Line_ID, mrf: String(l.MRF_No), position: String(l.Position), grade: String(l.Grade), rl: rlName_(l.Reporting_Level), recruiter: rec, status: 'Handed over', receipt: vs.from, doj: '' };
     Object.assign(it, kpiReconRow_(l, 'Handed over', clk, d, bucket, kpi, targets, rec, end, null), { stretchFrom: vs.from, stretchTo: vs.to, handTo: vs.next, handOn: '', heldDays: '', prevRec: '' });
     srows.push({ bucket: bucket, it: it, chain: vs.chain, rec: rec, idx: vs.idx });
     if (vs.idx === 0) skipReplaced[vs.chain + '|' + rec.toLowerCase()] = true;
@@ -239,7 +239,7 @@ function kpiRecon_(month, recruiter, kpi, noVia) {
       else return;
     }
     if (bucket === 'replaced' && skipReplaced[String(l.Line_ID) + '|' + rec.toLowerCase()]) return;   // v183: counted as its first holder's stretch
-    const it = { id: l.Line_ID, mrf: String(l.MRF_No), position: String(l.Position), grade: String(l.Grade), recruiter: rec, status: status,
+    const it = { id: l.Line_ID, mrf: String(l.MRF_No), position: String(l.Position), grade: String(l.Grade), rl: rlName_(l.Reporting_Level), recruiter: rec, status: status,
       receipt: receipt, doj: doj };
     Object.assign(it, kpiReconRow_(l, status, clk, d, bucket, kpi, targets, rec, end, cr));
     out[bucket].push(it);
@@ -397,7 +397,7 @@ function kpiReconRow_(l, status, clk, d, bucket, kpi, targets, rec, monthEnd, cr
   const holdD = !clk.receipt ? '' : finished ? clk.hold : kpiHoldDaysIn_(l, clk.receipt, dojKra), pausedD = !clk.receipt ? '' : finished ? clk.paused : pausedDays_(l, clk.ex.pauses, clk.receipt, dojKra);
   const res = { ontime: 'Achieved', within: 'Achieved', late: 'Missed', overdue: 'Missed', closedok: 'Achieved', closedlate: 'Missed', handok: 'Achieved', handlate: 'Missed' }[bucket] || 'Not counted';   // v166: a counted position is Achieved or Missed in every month
   const remark = String(l.Remarks || '');
-  return { dept: String(l.Dept || ''), nres: l.No_Of_Positions == null ? '' : String(l.No_Of_Positions), appr: String(l.Approval_Status || ''), nv: status === 'No Vacancy' ? ymd_(l.No_Vacancy_Date) : '', nn: status === 'Not Needed' ? ymd_(l.Not_Needed_Date) : '', holdOn: status === 'On Hold' ? ymd_(l.Not_Needed_Date) : '',
+  return { rl: rlName_(l.Reporting_Level), dept: String(l.Dept || ''), nres: l.No_Of_Positions == null ? '' : String(l.No_Of_Positions), appr: String(l.Approval_Status || ''), nv: status === 'No Vacancy' ? ymd_(l.No_Vacancy_Date) : '', nn: status === 'Not Needed' ? ymd_(l.Not_Needed_Date) : '', holdOn: status === 'On Hold' ? ymd_(l.Not_Needed_Date) : '',
     dojIn: clk.doj && clk.doj <= cutoff ? clk.doj : '', handOn: cr ? '' : kpiHandover_(l).handOn || '', heldDays: cr ? '' : kpiHandover_(l).heldDays == null ? '' : kpiHandover_(l).heldDays, prevRec: cr ? '' : kpiHandover_(l).prevRec || '', rcv: ymd_(l.Receipt_Date), apprOn: ymd_(l.Approved_On), asgOn: ymd_(l.Assigned_On), carried: ymd_(l.TAT_Start_From), credit: cr ? 'Tagged' : 'Lead', exApproved: d ? clk.ex.days : '', exOther: d ? Math.max(0, d.allowed - d.std - clk.ex.days) : '',
     osent: String(l.Offer_Sent || ''), odate: ymd_(l.Offer_Date), edoj: ymd_(l.EDOJ), closed: closed, notice: Number(l.Notice_Period_Days) || '', bo: ymd_(l.Backout_Date),
     rmk: remark.length > 600 ? remark.slice(0, 600) + '\u2026' : remark, std: d ? d.std : '', allowed: d ? d.allowed : '', exm: d ? d.allowed - d.std : '',
@@ -513,7 +513,7 @@ function computeKpis_(fy) {
     // Recruiter clock adjustments, as on the TAT screens: approved exemptions that apply to the recruiter, notice beyond
     // the grace (unless the Head of HR rejected it) and on-hold / paused days, which are not counted against the recruiter.
     const clk = vs ? kpiStretchClock_(vs, clocks) : kpiLineClock_(l, clocks, cr ? cr.from : ''), ex = clk.ex, hold = clk.hold, paused = clk.paused;
-    const brief = { id: l.Line_ID, mrf: String(l.MRF_No), position: String(l.Position), grade: String(l.Grade), receipt: receipt, doj: doj,
+    const brief = { id: l.Line_ID, mrf: String(l.MRF_No), position: String(l.Position), grade: String(l.Grade), rl: rlName_(l.Reporting_Level), receipt: receipt, doj: doj,
       hold: hold, paused: paused, extra: ex.days, reasons: ex.reasons.join('; ') };
     // Where the TAT start comes from, so the drill-down can say which date it is (the MRF approved date, not the received date).
     if (cr) brief.credit = 'tagged'; else if (!vs) Object.assign(brief, kpiHandover_(l));   // v182: a handed-over position says from when the holder is charged
@@ -635,7 +635,7 @@ function computeKpis_(fy) {
     const rec = String(l.Recruiter || 'Unassigned').trim();
     const b = bucket(rec, 'BGV', doj.slice(0, 7));
     b.den++; if (miss) b.num++;
-    b.items.push({ id: l.Line_ID, mrf: String(l.MRF_No), position: String(l.Position), grade: String(l.Grade), doj: doj, offer: offer,
+    b.items.push({ id: l.Line_ID, mrf: String(l.MRF_No), position: String(l.Position), grade: String(l.Grade), rl: rlName_(l.Reporting_Level), doj: doj, offer: offer,
       prev: prev, curr: curr, ok: !miss, excl: excl ? 'Excluded from the KRA: the former employer\u2019s release is awaited' + (exclRel ? ', expected ' + exclRel : '') : undefined,
       why: miss ? [!prev ? 'No previous-employer BGV' : (!prevOk ? 'Previous-employer BGV initiated more than 3 days after the offer' : ''), (!currOk && !currPending) ? (curr ? 'Current-employer BGV started late' : 'Current-employer BGV not started') : ''].filter(Boolean).join('; ') : (currPending ? 'Current-employer BGV due by ' + deadline : '') });
   });

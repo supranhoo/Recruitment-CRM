@@ -250,7 +250,7 @@ function approvedDatePatch_(l, date, today) {
   return patch;
 }
 function approvedDateRow_(l) {
-  return { id: String(l.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), grade: String(l.Grade || ''), dept: String(l.Dept || ''),
+  return { id: String(l.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), dept: String(l.Dept || ''),
     recruiter: String(l.Recruiter || ''), status: positionStatus_(l), received: ymd_(l.Receipt_Date), approved: ymd_(l.Approved_On), assigned: ymd_(l.Assigned_On),
     jdFinal: ymd_(l.JD_Confirmed_Date), start: tatStart_(l), check: String(l.Approved_Date_Check || '') };
 }
@@ -717,7 +717,7 @@ function computeDashboard_() {
 
   const watch = lines.filter(function (l) { return l.Position_Status === 'Open' || l.Position_Status === 'Offered'; })
     .map(function (l) {
-      return toClient_({ Line_ID: l.Line_ID, MRF_No: l.MRF_No, Position: l.Position, Grade: l.Grade, Dept: l.Dept, Recruiter: l.Recruiter,
+      return toClient_({ Line_ID: l.Line_ID, MRF_No: l.MRF_No, Position: l.Position, Grade: l.Grade, Reporting_Level: l.Reporting_Level, Dept: l.Dept, Recruiter: l.Recruiter,
         Position_Status: l.Position_Status, Days_Taken: l.Days_Taken, Final_TAT: l.Final_TAT, TAT_Result: l.TAT_Result, EDOJ: l.EDOJ });
     })
     .sort(function (a, b) { return (b.Days_Taken / b.Final_TAT) - (a.Days_Taken / a.Final_TAT); });

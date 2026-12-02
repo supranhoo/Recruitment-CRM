@@ -153,7 +153,7 @@ function reassignBuild_(d) {
     });
     const ch = rsChain_(l, byId, childOf, d.cands);
     const lead = rows.filter(function (r) { return r.role === 'Lead'; });
-    out.push({ line: String(l.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), grade: String(l.Grade || ''), dept: String(l.Dept || ''), status: positionStatus_(l),
+    out.push({ line: String(l.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), dept: String(l.Dept || ''), status: positionStatus_(l),
       recruiter: String(l.Recruiter || ''), reassigned: lead.length - 1, received: ch.received, start: ch.start, firstJoin: ch.firstJoin, lastJoin: ch.lastJoin, chain: ch.chain,
       totals: { days: lead.reduce(function (a, r) { return a + r.days; }, 0), workDays: lead.reduce(function (a, r) { return a + r.workDays; }, 0) },
       stints: rows, incomplete: st.incomplete });

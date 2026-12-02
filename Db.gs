@@ -317,6 +317,7 @@ function bumpStamp_(name) {
 /** Forgets in-memory and cached copies of a table after a write. */
 function dropStale_(name) {
   bumpStamp_(name);
+  if (name === T.MRF.name) _tables.__rlByLine = null;   // v258: the BGV lookup of reporting levels
   if (name === T.CAND.name) _tables.__cidx = null;   // derived views of a table are dropped with it
   if (name === T.APP.name) _tables.__live = null;
   if (name === 'Position_Recruiters' || name === 'Settings') _tables.__posrec = null;   // the split-credit view (v164)

@@ -1007,7 +1007,7 @@ function pipelineAlerts_(onlyRecruiter) {
     const since = a.Stage_Since instanceof Date ? a.Stage_Since.getTime() : 0, fu = fus[a.App_ID] || { n: 0, last: null };
     const edoj = ymd_(l.EDOJ) || ymd_(a.EDOJ), offer = ymd_(a.Offer_Date) || ymd_(l.Offer_Date), accepted = ymd_(a.Offer_Accepted_On);
     const brief = { app: a.App_ID, line: a.Line_ID, cand: String(a.Candidate_ID), name: String(c.Name || a.Candidate_ID), mobile: String(c.Mobile || ''),
-      position: String(l.Position || ''), mrf: String(l.MRF_No || a.MRF_No || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''),
+      position: String(l.Position || ''), mrf: String(l.MRF_No || a.MRF_No || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level),
       recruiter: String(l.Recruiter || a.Recruiter), stage: st, stageName: STAGE_NAMES[st] || st, since: since ? ymd_(new Date(since)) : '',
       daysInStage: since ? Math.floor((now - since) / DAY) : null, risk: String(a.Risk || ''), next: ymd_(a.Next_Followup),
       offer: offer, accepted: accepted, edoj: edoj, edojIn: edoj ? -daysFrom(edoj) : null, fuCount: fu.n, last: fu.last };
@@ -1181,7 +1181,7 @@ function apiDocFlow(lineId) {
     if (!st.jdFinal && p.jdVersion) warnings.push(p.channel + ' post (' + p.postedOn + ') is live while the JD is being revised.');
   });
   const rules = {}; taskRules_().forEach(function (r) { rules[r.id] = r; });
-  return { line: { id: String(line.Line_ID), mrf: String(line.MRF_No || ''), position: String(line.Position), dept: String(line.Dept), grade: String(line.Grade || ''), receipt: ymd_(line.Receipt_Date), status: positionStatus_(line) },
+  return { line: { id: String(line.Line_ID), mrf: String(line.MRF_No || ''), position: String(line.Position), dept: String(line.Dept), grade: String(line.Grade || ''), rl: rlName_(line.Reporting_Level), receipt: ymd_(line.Receipt_Date), status: positionStatus_(line) },
     jd: pdocList_(lineId, 'JD').map(pdocClient_).reverse(), sq: pdocList_(lineId, 'SQ').map(pdocClient_).reverse(), state: st, posts: posts, warnings: warnings,
     canEdit: canEditLine_(u, line), headHr: isHeadHr_(u), hod: { name: String(hod.HOD_Name || ''), email: String(hod.HOD_Email || '') },
     replyHours: rules.dept_reply ? rules.dept_reply.due : 24, suggest: st.jdFinal ? pdocSuggest_(line) : [] };
@@ -1495,7 +1495,7 @@ function apiScreening(appId) {
   const fin = sqFinalFor_(app.Line_ID), scr = scrOf_(appId), st = pdocState_(app.Line_ID);
   const cur = scrClient_(scr, true);
   return { appId: String(appId), stage: String(app.Stage), status: String(app.Status), canEdit: onPosition_(u, line) && String(app.Status) === 'Active',
-    line: { id: String(line.Line_ID), mrf: String(line.MRF_No || ''), position: String(line.Position), grade: String(line.Grade || ''), dept: String(line.Dept) },
+    line: { id: String(line.Line_ID), mrf: String(line.MRF_No || ''), position: String(line.Position), grade: String(line.Grade || ''), rl: rlName_(line.Reporting_Level), dept: String(line.Dept) },
     cand: { id: String(cand.Candidate_ID || ''), name: String(cand.Name || ''), designation: String(cand.Current_Designation || ''), company: String(cand.Current_Company || ''),
       exp: expYearsText_(cand), education: String(cand.Education || ''), location: String(cand.Current_Location || ''), hasCv: !!cand.CV_File_URL },
     finalItems: fin ? sqParse_(String(fin.Content)) : null, finalVersion: fin ? Number(fin.Version) : 0, jdVersion: st.jdFinal ? st.jdFinalVersion : 0,
@@ -1597,7 +1597,7 @@ function apiScreeningBatch(lineId, appIds) {
     return { appId: id, stage: String(a.Stage), cand: { id: String(c.Candidate_ID || ''), name: String(c.Name || ''), designation: String(c.Current_Designation || ''), company: String(c.Current_Company || ''),
         exp: expYearsText_(c), education: String(c.Education || ''), location: String(c.Current_Location || ''), hasCv: !!c.CV_File_URL }, screening: scrClient_(s, true) };
   });
-  return { line: { id: String(line.Line_ID), mrf: String(line.MRF_No || ''), position: String(line.Position), grade: String(line.Grade || ''), dept: String(line.Dept) }, hod: hodOf_(line.Dept),
+  return { line: { id: String(line.Line_ID), mrf: String(line.MRF_No || ''), position: String(line.Position), grade: String(line.Grade || ''), rl: rlName_(line.Reporting_Level), dept: String(line.Dept) }, hod: hodOf_(line.Dept),
     finalVersion: fin ? Number(fin.Version) : 0, jdVersion: st.jdFinal ? st.jdFinalVersion : 0, rows: rows, recruiter: String(line.Recruiter || ''), max: SHARE_BATCH_MAX_ };
 }
 /** The ids to work on: 1 to 15 distinct, as text. */

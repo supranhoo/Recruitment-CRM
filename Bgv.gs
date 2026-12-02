@@ -288,13 +288,18 @@ function bgvRag_(c, cfg, today) {
   return red || amb || { rag: 'Green', why: '' };
 }
 
+/** v258: the position's reporting level, read live by Line_ID (a case keeps only a snapshot of Position, Grade and Dept, which would go stale after a rename). */
+function bgvLevel_(lineId) {
+  if (!_tables.__rlByLine) { const m = {}; readTable_(T.MRF.name).rows.forEach(function (l) { m[String(l.Line_ID)] = rlName_(l.Reporting_Level); }); _tables.__rlByLine = m; }
+  return _tables.__rlByLine[String(lineId)] || '';
+}
 /** A case for the page. Anyone sees the status; findings, files and decisions only the owner and leads. */
 function bgvOut_(c, u, cfg, today, full) {
   const worker = bgvCanWork_(u, c);
   const d = function (v) { return ymd_(v); };
   const rag = bgvRagFor_(c, cfg, today);
   const o = { id: String(c.Case_ID), type: String(c.Type), line: String(c.Line_ID), mrf: String(c.MRF_No || ''), app: String(c.App_ID || ''), candId: String(c.Candidate_ID || ''),
-    candidate: String(c.Candidate_Name || ''), position: String(c.Position || ''), grade: String(c.Grade || ''), dept: String(c.Dept || ''), recruiter: String(c.Recruiter || ''),
+    candidate: String(c.Candidate_Name || ''), position: String(c.Position || ''), grade: String(c.Grade || ''), rl: bgvLevel_(c.Line_ID), dept: String(c.Dept || ''), recruiter: String(c.Recruiter || ''),
     trigger: d(c.Trigger_Date), due: d(c.Due_Date), resultDue: d(c.Result_Due), initiated: d(c.Initiated_On), early: bgvEarly_(c), status: String(c.Status), rag: rag.rag, why: rag.why, mine: bgvIsOwner_(u, c), canWork: worker,
     legacy: String(c.Legacy) === 'Yes', closed: d(c.Closed_On), purged: ymd_(c.Purged_On),
     na: !!rag.na, withEmp: !!rag.hold, holder: bgvWith_(c, rag), waitReason: rag.hold ? bgvHold_(c).reason : '', expected: rag.hold ? bgvHold_(c).until : '' };

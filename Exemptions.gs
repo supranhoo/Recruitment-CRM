@@ -277,7 +277,7 @@ function apiExemptionRegister(filter) {
   const ctx = tatContext_();
   const rows = readTable_(T.TEX.name).rows.map(function (x) {
     const o = texRow_(x), l = lines[o.line] || {};
-    return Object.assign(o, { position: String(l.Position || ''), dept: String(l.Dept || ''), recruiter: String(l.Recruiter || ''), lineStatus: positionStatus_(l) });
+    return Object.assign(o, { position: String(l.Position || ''), rl: rlName_(l.Reporting_Level), dept: String(l.Dept || ''), recruiter: String(l.Recruiter || ''), lineStatus: positionStatus_(l) });
   }).sort(function (a, b) { return (a.status === 'Pending' ? 0 : 1) - (b.status === 'Pending' ? 0 : 1) || (a.status === 'Pending' ? a.on.localeCompare(b.on) : b.id.localeCompare(a.id)); });
   const notices = Object.keys(lines).map(function (id) { return lines[id]; }).filter(function (l) {
     const st = positionStatus_(l); if (st === 'Removed') return false;

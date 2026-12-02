@@ -494,7 +494,7 @@ function orgNotes_() {
 
 function orgOpenLines_() {
   return readTable_(T.MRF.name).rows.filter(function (l) { return ORG_OPEN_.indexOf(positionStatus_(l)) >= 0; })
-    .map(function (l) { return { id: String(l.Line_ID || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), position: String(l.Position || ''), status: positionStatus_(l), recruiter: String(l.Recruiter || ''), mrf: String(l.MRF_No || '') }; });
+    .map(function (l) { return { id: String(l.Line_ID || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), position: String(l.Position || ''), status: positionStatus_(l), recruiter: String(l.Recruiter || ''), mrf: String(l.MRF_No || '') }; });
 }
 
 /** The organogram for everyone signed in. */
