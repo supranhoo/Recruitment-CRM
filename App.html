@@ -5602,6 +5602,21 @@ function kpiLevelSplitHtml(lv, worked, num) {
   const parts = [part('M-level', lv.M), part('W-level', lv.W), part('Trainee', lv.T), part('other grades', lv.O)].filter(Boolean);
   return `<p class="kpi-split"><b>${worked} positions</b> (${num} achieved) = ${parts.join(' + ')}. Trainee positions are counted here only: the M-level and W-level rows do not include them.</p>`;
 }
+/* v259: the same positions split by Reporting level. map = { level name: { w: worked on, n: achieved } }, '' = no level set yet. Order: the configured list, any other names, then "Not set". */
+function kpiRlSplitHtml(map) {
+  const names = Object.keys(map || {}).filter(k => map[k] && map[k].w), conf = S.boot.reportingLevels || [];
+  if (!names.length) return '';
+  const order = conf.filter(k => names.includes(k)).concat(names.filter(k => k && !conf.includes(k)).sort(), names.includes('') ? [''] : []);
+  const total = order.reduce((t, k) => t + map[k].w, 0), ach = order.reduce((t, k) => t + map[k].n, 0);
+  const part = k => `${k ? esc(k) : 'Not set'} ${map[k].w} (${map[k].n} achieved${map[k].w ? ', ' + Math.round(1000 * map[k].n / map[k].w) / 10 + '%' : ''})`;
+  return `<p class="kpi-split"><b>By reporting level:</b> ${order.map(part).join(' + ')} = ${total} positions (${ach} achieved).${names.includes('') ? ' \u201cNot set\u201d are positions with no reporting level yet (Admin, Reporting levels).' : ''}</p>`;
+}
+/* the same split worked out from a reconciliation list's own rows */
+function kpiRlFromItems(buckets) {
+  const m = {};
+  buckets.forEach(b => b.items.forEach(i => { if (i.result !== 'Achieved' && i.result !== 'Missed') return; const k = i.rl || '', x = m[k] = m[k] || { w: 0, n: 0 }; x.w++; if (i.result === 'Achieved') x.n++; }));
+  return m;
+}
 function fyNow() { const d = new Date(); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; }
 function monthLabel(m) { const [y, mm] = m.split('-'); return `${MONTHS[mm - 1]} ${y.slice(2)}`; }
 function scoreBadge(s) { return s == null ? '' : `<span class="score s${s}">${s}</span>`; }
@@ -5721,6 +5736,7 @@ function kpiDrill(k, f, kpi, m) {
   }
   const drawer = openDrawer(`${k.defs[kpi].name} · ${monthLabel(m)}`, `
     ${kpi === 'TIMELY_CLOSURE' && c.lv ? kpiLevelSplitHtml(c.lv, c.worked, c.num) : ''}
+    ${KPI_TAT.includes(kpi) && c.rl ? kpiRlSplitHtml(c.rl) : ''}
     ${KPI_TAT.includes(kpi) ? '<p class="kpi-acts"><button class="btn" id="kpiRecon">Where are all the positions of this month?</button><button class="btn" id="kpiPdf">Download PDF (all positions)</button></p>' : ''}
     <div class="readout kpi-readout" style="margin-top:12px"><div>${esc(who)}<b>${k.defs[kpi].count ? c.num + ' ' + esc(k.defs[kpi].unit) : (c.pct == null ? '\u2013' : c.pct + '%')}</b></div>${c.missed != null ? `<div>Achieved / worked on<b>${c.worked - c.missed} / ${c.worked}</b></div><div>Missed<b>${c.missed}</b></div>` : `<div>${k.defs[kpi].count ? 'Checked' : kpi === 'OFFER_BACKOUT' ? 'Backouts / positions worked on' : 'Within TAT / counted'}<b>${k.defs[kpi].count ? c.den : c.num + ' / ' + c.den}</b></div>`}<div>Score<b>${c.score == null ? '—' : c.score + ' / 5'}</b></div></div>
     ${kpi === 'OFFER_BACKOUT' ? `<p style="margin:12px 0 0"><button class="btn" id="kpiWorked">See the positions worked on this month</button></p><p class="hint">Rate = candidates who backed out in the month \u00f7 positions worked on in the month \u00d7 100. A position is worked on in the month if its recruiter clock started by the month end and it had not joined before the month began; it is the same count as the \u201cof N worked on\u201d line of Timely closure.</p>` : ''}
@@ -5873,6 +5889,7 @@ async function kpiReconDialog(month, rec, kpi, kpiName, cell, who) {
     r.buckets.flatMap(b => b.items.map(i => [b.title, i.mrf, i.position, i.grade, i.recruiter, i.status, i.rcv, i.receipt, i.dojIn, i.due, i.result || '', i.via || '', i.via ? i.viaWhere || '' : '', i.handOn || '', i.handOn ? i.heldDays : '', i.stretchFrom || '', i.stretchTo || '', i.handTo || '', i.rl || ''])));
   const d = cpDlg(`<h2 id="cpTitle">${esc(kpiName || r.name || 'KPI')}: all positions of ${esc(monthLabel(month))} \u00b7 ${r.total}</h2>
     <p class="hint">Every position worked on in the month (its clock started on or before the month end and it had not joined before the month began) is Achieved or Missed, as it stood at the month end (today, in the current month). Rate = the two Achieved rows \u00f7 the four rows.</p>
+    ${kpiRlSplitHtml(kpiRlFromItems(r.buckets))}
     ${(() => { const h = r.buckets.flatMap(b => b.items).filter(x => x.handOn); return h.length ? `<p class="hint">${h.length} position${h.length === 1 ? ' was' : 's were'} handed over: each holder is charged from the handover day, so ${h.reduce((t, x) => t + (x.heldDays || 0), 0)} days before the handover${h.length === 1 ? ' is' : 's are'} charged to no recruiter.</p>` : ''; })()}
     <div class="table-wrap"><table><thead><tr><th>Where it sits</th><th class="num">Positions</th></tr></thead><tbody>
     ${r.buckets.map(b => `<tr data-b="${esc(b.key)}"><td>${esc(b.title)}<span class="sub">${esc(b.note)}</span></td><td class="num">${b.items.length ? `<button type="button" class="linklike" data-open="${esc(b.key)}">${b.items.length}</button>` : 0}</td></tr>`).join('')}

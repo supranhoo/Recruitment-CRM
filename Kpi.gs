@@ -465,6 +465,8 @@ function kpiMonthStatus_(clk, d, month, today) {
 /** v213: the level group of a grade, for the split under Timely closure: M, W, T (trainee) or O (any other). */
 function kpiLevelKey_(grade) { const g = String(grade || '').trim().toUpperCase().charAt(0); return g === 'M' || g === 'W' || g === 'T' ? g : 'O'; }
 function kpiLvNew_() { return { M: { w: 0, n: 0 }, W: { w: 0, n: 0 }, T: { w: 0, n: 0 }, O: { w: 0, n: 0 } }; }
+/** v259: adds one cell's Reporting-level split ({ name: {w, n} }) into another. */
+function kpiRlAdd_(dst, src) { if (!src) return dst || null; dst = dst || {}; Object.keys(src).forEach(function (k) { const d = dst[k] = dst[k] || { w: 0, n: 0 }; d.w += src[k].w; d.n += src[k].n; }); return dst; }
 function kpiLvAdd_(dst, src) { if (!src) return dst || null; dst = dst || kpiLvNew_(); Object.keys(src).forEach(function (k) { dst[k].w += src[k].w; dst[k].n += src[k].n; }); return dst; }
 function kpiDue_(l, kpi, targets, rec, clk, status, flatDays) {
   if (!clk.receipt || (['Open', 'Offered', 'Closed'].indexOf(status) < 0 && !(clk.end && ['Not Needed', 'No Vacancy', 'Handed over'].indexOf(status) >= 0)) || String(l.Fill_Type || '') === 'Internal') return null;
@@ -534,7 +536,7 @@ function computeKpis_(fy) {
         if (m > nowMonth || !kpiWorkedIn_(clk, m)) return;
         const c = bucket(rec, kpi, m), st = kpiMonthStatus_(clk, d, m, clocks.exToday);
         const apply = function () {
-          const u = { kpi: kpi, m: m, ok: st.ok, ontime: st.why === 'ontime', oflat: !!(dFlat && kpiMonthStatus_(clk, dFlat, m, clocks.exToday).ok), item: null, lk: '' };   // v242: what this entry added, so the team can take it back
+          const u = { kpi: kpi, m: m, ok: st.ok, ontime: st.why === 'ontime', oflat: !!(dFlat && kpiMonthStatus_(clk, dFlat, m, clocks.exToday).ok), item: null, lk: '', rk: null };   // v242: what this entry added, so the team can take it back
           if (u.oflat) c.oNum = (c.oNum || 0) + 1;
           c.worked++; c.den++;
           if (st.ok) c.num++;
@@ -552,6 +554,8 @@ function computeKpis_(fy) {
             const lk = kpiLevelKey_(l.Grade), lv = c.lv = c.lv || kpiLvNew_();   // v213: how many of the cell's positions are M-level, W-level, Trainee or other
             lv[lk].w++; if (st.ok) lv[lk].n++; u.lk = lk;
           }
+          const rk = rlName_(l.Reporting_Level), rv = c.rl = c.rl || {};   // v259: the same positions split by Reporting level (by name; '' = not set yet), for every TAT KPI
+          (rv[rk] = rv[rk] || { w: 0, n: 0 }).w++; if (st.ok) rv[rk].n++; u.rk = rk;
           return u;
         };
         if (ck) { const key = rec + '|' + ck + '|' + kpi + '|' + m; (pend[key] = pend[key] || []).push({ ok: st.ok, live: !vs, apply: apply, ck: ck, kpi: kpi, m: m, idx: vs ? vs.idx : 1e9 }); }   // v183: one entry per holder, vacancy and month
@@ -687,6 +691,7 @@ function computeKpis_(fy) {
         t.num += src.num; t.den += src.den; t.pending = (t.pending || 0) + (src.pending || 0); t.notDue += src.notDue || 0;
         t.oNum = (t.oNum || 0) + (src.oNum || 0);
         if (src.lv) t.lv = kpiLvAdd_(t.lv, src.lv);
+        if (src.rl) t.rl = kpiRlAdd_(t.rl, src.rl);
         src.items.forEach(function (it) { if (!loseItems.has(it)) t.items.push(Object.assign({ recruiter: rec }, it)); });
         (src.notDueItems || []).forEach(function (it) { t.notDueItems.push(Object.assign({ recruiter: rec }, it)); });
       });
@@ -696,6 +701,7 @@ function computeKpis_(fy) {
     const t = team[u.kpi] && team[u.kpi][u.m]; if (!t) return;
     t.worked--; t.den--; if (u.ok) t.num--; if (u.ontime) t.workedOk--; if (u.oflat) t.oNum--;
     if (u.lk && t.lv) { t.lv[u.lk].w--; if (u.ok) t.lv[u.lk].n--; }
+    if (u.rk !== null && t.rl && t.rl[u.rk]) { t.rl[u.rk].w--; if (u.ok) t.rl[u.rk].n--; }   // v259: the whole team counts a handed-over vacancy once in this split too
     if (u.kpi === 'TIMELY_CLOSURE') { const b = team.OFFER_BACKOUT && team.OFFER_BACKOUT[u.m]; if (b) b.den--; }
   });
   recruiters['TEAM_TOTAL'] = team;
@@ -706,6 +712,7 @@ function computeKpis_(fy) {
         dst.num += src.num; dst.den += src.den; dst.worked += src.worked; dst.workedOk += src.workedOk; dst.notDue += src.notDue;
         dst.oNum = (dst.oNum || 0) + (src.oNum || 0);
         if (src.lv) dst.lv = kpiLvAdd_(dst.lv, src.lv);
+        if (src.rl) dst.rl = kpiRlAdd_(dst.rl, src.rl);
         src.items.forEach(function (it) { dst.items.push(it); });
         src.notDueItems.forEach(function (it) { dst.notDueItems.push(it); });
       });
@@ -722,7 +729,7 @@ function computeKpis_(fy) {
     const tat = KPI_TAT_.indexOf(kpi) >= 0, missed = c.den - c.num;
     const pct = c.den ? Math.round(1000 * c.num / c.den) / 10 : null;
     const o = { num: c.num, den: c.den, pct: pct, score: KPI_DEFS[kpi].scored ? kpiScoreFor_(scoring, kpi, pct, m) : null, items: c.items,
-      worked: tat ? c.worked : undefined, workedOk: tat ? c.workedOk : undefined, missed: tat ? missed : undefined, lv: c.lv || undefined };
+      worked: tat ? c.worked : undefined, workedOk: tat ? c.workedOk : undefined, missed: tat ? missed : undefined, lv: c.lv || undefined, rl: tat && c.rl ? c.rl : undefined };
     if (tat) {   // the result with the KPI target's single number of days (before v167), for the comparison download only
       o.oldMissed = c.worked - (c.oNum || 0);
       o.oldPct = c.worked ? Math.round(1000 * (c.oNum || 0) / c.worked) / 10 : null;
