@@ -132,7 +132,7 @@ function apiDeptDelays(opts) {
     p.docPending.forEach(function (x) { d.docPending++; d.docOldestD = Math.max(d.docOldestD, x.days); });
     const rec = String(l.Recruiter || 'Unassigned').trim(), r = R[rec] = R[rec] || { recruiter: rec, positions: 0, waitDays: 0, lossDays: 0, tatDays: 0, cvPending: 0, docPending: 0 };
     r.positions++; r.waitDays += wait; r.lossDays += loss; r.tatDays += days; r.cvPending += p.cvPending.length; r.docPending += p.docPending.length;
-    positions.push({ line: id, mrf: String(l.MRF_No || ''), position: String(l.Position || ''), dept: name, recruiter: rec, status: st,
+    positions.push({ line: id, mrf: String(l.MRF_No || ''), position: String(l.Position || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), dept: name, recruiter: rec, status: st,
       assigned: tatStart_(l), daysTaken: Number(l.Days_Taken) || 0, periodDays: Math.round(days), finalTat: Number(l.Final_TAT) || 0, tatResult: String(l.TAT_Result || ''),
       waitDays: r1(wait), lossDays: r1(loss), jd: jd, sq: sq,
       cvDone: p.cvDone.map(function (c) { return { name: c.name, hours: Math.round(c.hours), outcome: c.outcome, on: c.on }; }),

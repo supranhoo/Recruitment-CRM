@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v257** (`BUILD_ID` 257, 2 Dec 2026) |
+| **Describes app version** | **v258** (`BUILD_ID` 258, 2 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -1423,6 +1423,22 @@ Context: Timely closure alone showed "N of M worked on" and the position reconci
 All times IST. Every version was published to the same fixed deployment URL. *(inferred)* marks contents reconstructed from session notes rather than an explicit release note. Schema numbers are given where recorded. Entries that were headed "Unreleased" before v100 are part of deployment version 99 or earlier. Entries from v100 on carry their release number. The entries dated 7 and 8 Nov 2026 that follow (plan editor, joining date correction, voice screening releases, candidate history) were merged one by one without a new release number and went live together as **v159** (`BUILD_ID` 159, PR #98); their own dates are the dates they were merged.
 
 ### 2026-12-02
+
+**v258 — Reporting level in every position report and export (phase 2 of 3)** (no schema change; server `Kpi.gs`, `Api.gs`, `DayReview.gs`, `ReassignRpt.gs`, `Departments.gs`, `Exemptions.gs`, `Bgv.gs`, `Pipeline.gs`, `Org.gs`, `Db.gs`; `App.html`). The reporting level chosen on the position (v257) now shows wherever a position is listed or exported. The value is read from the position when the report is built, so a rename under Admin, Reporting levels appears in every report at once.
+- **Rule for exports:** the new column is appended at the end, never inserted, because the tracker report and its Excel builder use fixed column positions (the date columns and the column widths). The tracker report has 45 columns; the last is "Reporting level", and the Column guide sheet explains it.
+- **Where it shows.**
+  - KPI drill-downs of the four time-to-fill KPIs, their screen list, CSV, Excel (Positions sheet and tracker report) and PDF (under the grade). Handed-over stretch rows and tagged-recruiter rows carry the level of their position. The BGV drill-down items carry it too.
+  - Reassigned positions (screen, positions sheet of the Excel and CSV; the stints sheet is per recruiter and unchanged).
+  - Department delays: the positions table and its CSV, and the waiting-on-departments list and CSV.
+  - Overview watch list; Daily review and My day rows; the "check MRF approved dates" list; organogram open-position lists.
+  - BGV tracker list, case header and CSV. The level is read live by position (`bgvLevel_`), not copied into `BGV_Cases`, which keeps only a snapshot of position, grade and department and would go stale after a rename.
+  - TAT exemptions register (screen and CSV).
+  - Pipeline alerts: a "Reporting level" column on all three tabs, in the screen and the CSV.
+  - The screening PDF, the comparison PDF and the questions PDF show the level beside the grade.
+- **Day review snapshots** are dropped when a position's Reporting_Level changes (it is now in the label list of `daySnapTouch_`), so a past day does not keep the old name.
+- **Not changed:** KPI figures and scores (the level is only a column on the lists; the scorecard split is v259), candidate lists (they show the position name only), the AI features (the level is a reporting tag, not a hiring criterion), and the Pipeline position drop-down label.
+- Tested on the synthetic workbook: 37 checks (every report builder returns the level of its position, including the handed-over and tagged rows; scorecard figures are identical with and without levels; the BGV level follows a rename without any write to the BGV sheet; the tracker report header and rows have the same width with the new column last and the date columns unchanged; the reassigned export has matching headers; each CSV ends with the new column) and the 58 v257 checks. The 42 browser checks of v257 still pass. The earlier suites were not re-run (their workbook copy is not available).
+
 
 **v257 — Reporting level on every position (phase 1: the field), and several positions at once made one line (fix)** (no schema-version change; new `ReportingLevel.gs`; `Api.gs`, `Config.gs`, `Db.gs`, `Admin.gs`, `App.html`, `E2E.gs`). Owner's decisions: the field is chosen on the position form and required; existing positions stay blank until set, with a bulk-set screen; it is to appear in every position list and export (v258) and as a split on the KPI scorecard (v259); the Head of HR and the Admin manage the list.
 - **The field.** `MRF.Reporting_Level` holds the level's name as text. The levels are listed in a new sheet `M_Reporting_Levels` (`Level, Active, Sort, Updated_By, Updated_At`), seeded L1, L2, W, Others. It is not the grade, not the grade band filter (M, W, T by the first letter of the grade, now labelled "M-grade / W-grade / Trainees") and not the KPI target "Levels".

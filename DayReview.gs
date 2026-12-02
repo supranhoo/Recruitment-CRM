@@ -79,7 +79,7 @@ function pipelineEvents_(from, to) {
       const l = lines[h.Line_ID] || {};
       const ev = { day: ymd_(h.Changed_At), metric: c.metric, si: c.si, stage: String(h.To_Stage), recruiter: String(cardCredit_(l, appRow[app]) || h.Recruiter || ''), line: String(h.Line_ID), app: app,
         cand: String(h.Candidate_ID), position: String(l.Position || ''), mrf: String(l.MRF_No || ''), dept: String(l.Dept || ''),
-        grade: String(l.Grade || ''), outcome: String(h.Outcome || ''), time: fmt_(h.Changed_At, TZ, 'HH:mm'),
+        grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), outcome: String(h.Outcome || ''), time: fmt_(h.Changed_At, TZ, 'HH:mm'),
         remark: c.metric === 'Docs' && String(h.To_Stage) === 'Docs' ? String(h.Note || '').trim() : '' };   // the remarks typed when the documents were verified
       if (c.metric !== 'Backouts') got[c.metric] = true;
       all.push(ev); mine.push(ev);
@@ -136,7 +136,7 @@ function dayInterviews_(date, get, lineById) {
     const state = (p.st === 'Held' || result) ? 'Held' : endMs < now ? 'Result due' : p.st === 'Panel unavailable' ? 'Panel unavailable' : 'Booked';
     const r = get(cardCredit_(l, a) || i.Recruiter || l.Recruiter); if (!r) return;
     if (p.further) {   // v227: the position has a row for the day, and it counts as having activity, so its Technical detail can be opened
-      const g = r.byPosition[i.Line_ID] = r.byPosition[i.Line_ID] || { line: String(i.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), remarks: [] };
+      const g = r.byPosition[i.Line_ID] = r.byPosition[i.Line_ID] || { line: String(i.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), remarks: [] };
       g.noActivity = false; g.rounds = (g.rounds || 0) + 1;
     }
     r.interviews.push({ id: String(i.Interview_ID), line: String(i.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), dept: String(l.Dept || ''),
@@ -172,7 +172,7 @@ function dayData_(date, onlyRecruiter) {
     const r = get(e.Recruiter); if (!r) return;
     const l = lineById[e.Line_ID] || {};
     const g = r.byPosition[e.Line_ID] = r.byPosition[e.Line_ID] || { line: e.Line_ID, mrf: String(e.MRF_No || l.MRF_No || ''),
-      position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), remarks: [] };
+      position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), remarks: [] };
     typedM.forEach(function (m) {
       const k = derived ? (m === 'CV_Sourced' ? 'Sourced' : '') : m;   // from the switch-over the typed CV count is the Pipeline's CV received column; typed CVs reviewed has no stage
       if (!k) return;
@@ -263,7 +263,7 @@ function dayData_(date, onlyRecruiter) {
   lines.forEach(function (l) {
     if (['Open', 'Offered'].indexOf(statusAsOf_(l, date)) < 0) return;
     const r = get(l.Recruiter); if (!r) return;
-    r.byPosition[l.Line_ID] = r.byPosition[l.Line_ID] || { line: l.Line_ID, mrf: String(l.MRF_No || ''), position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), remarks: [], noActivity: true };
+    r.byPosition[l.Line_ID] = r.byPosition[l.Line_ID] || { line: l.Line_ID, mrf: String(l.MRF_No || ''), position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), remarks: [], noActivity: true };
   });
   dayInterviews_(date, get, lineById);
   const dsList = dayStatusList_();
@@ -368,7 +368,7 @@ function daySnapTouch_(table, changes, created, rec) {
     if (table === 'Users' || table === 'M_Recruiters' || table === 'Position_Recruiters') return daySnapDropAll_();
     const own = table === T.FUNNEL.name ? 'Entry_Date' : table === 'Daily_Summary' ? 'Summary_Date' : table === T.CAND.name ? 'Created_At' : '';
     const moving = table === T.MRF.name ? ['Offer_Date', 'Actual_DOJ', 'Backout_Date'] : [];
-    const labels = table === T.MRF.name ? ['Recruiter', 'Position', 'Dept', 'Grade', 'MRF_No', 'Approval_Status', 'BGV_Prev_Org_Date', 'BGV_Required'] : [];
+    const labels = table === T.MRF.name ? ['Recruiter', 'Position', 'Dept', 'Grade', 'Reporting_Level', 'MRF_No', 'Approval_Status', 'BGV_Prev_Org_Date', 'BGV_Required'] : [];
     if (!own && !moving.length) return;
     const dates = {};
     const src = created || rec;
@@ -591,6 +591,6 @@ function apiMyDayStatuses(who) {
   const today = ymd_(new Date());
   const lines = readTable_(T.MRF.name).rows.filter(function (l) { return sameName_(l.Recruiter, rec) && ['Open', 'Offered'].indexOf(positionStatus_(l)) >= 0; });
   const map = dayStatusMap_(lines, today);
-  return { date: today, list: dayStatusList_(), rows: lines.map(function (l) { return Object.assign({ line: String(l.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || '') }, map[l.Line_ID]); })
+  return { date: today, list: dayStatusList_(), rows: lines.map(function (l) { return Object.assign({ line: String(l.Line_ID), mrf: String(l.MRF_No || ''), position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level) }, map[l.Line_ID]); })
     .sort(function (a, b) { return a.position.localeCompare(b.position); }) };
 }
