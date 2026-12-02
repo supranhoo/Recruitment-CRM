@@ -176,6 +176,7 @@ function dataChecks_() {
   const c7 = add('selected_unlinked', 'Selected candidates not linked to a position', 'Link them so the position shows who filled it. Only records entered through the app are checked.', 'CAND');
   const c8 = add('notice_edoj', 'Expected joining later than offer + notice', 'The expected joining date is more than 14 days after the offer date plus the notice period: the notice or the date is probably wrong.', 'MRF');
   const c9 = add('daily_dup', 'Daily log entries logged twice for one position and day', 'Their counts are added up, so the day is counted twice. Identical copies can be removed with the button; entries with different numbers need a person to decide.', 'FUNNEL');
+  const c17 = add('rl_blank', 'Positions without a reporting level', 'Open, offered and on-hold positions with no reporting level. Set it on the position, or in bulk under Admin, Reporting levels.', 'MRF');
   const c14 = add('handover_history', 'Handover without a recorded recruiter change', 'The assigned date is later than the carried original start, but the change log has no recruiter change for the vacancy, so the earlier holder cannot be judged for their stretch (v183). Check the position history or correct the assigned date.', 'MRF');
   const stretchPlan = kpiStretchPlan_(readTable_(T.MRF.name).rows);
   const c10 = add('kpi_gap', 'Joined positions the KPI cannot count', 'A joining date is entered but the position is not marked Offer sent (it stays Open), or it has no start date, so it cannot be timed for Timely closure. Use KPI scorecard \u2192 month \u2192 \u201cWhere are all the positions\u201d to see them.', 'MRF');
@@ -193,6 +194,7 @@ function dataChecks_() {
     const label = String(l.MRF_No) + ' \u00b7 ' + l.Position + ' (' + l.Recruiter + ')';
     const miss = ['MRF_No', 'Receipt_Date', 'Grade', 'Dept', 'Recruiter'].filter(function (k) { return !l[k]; });
     if (miss.length) c1.items.push({ id: l.Line_ID, label: label, detail: 'Missing: ' + miss.join(', ').replace(/_/g, ' ') });
+    if (!rlName_(l.Reporting_Level) && ORG_OPEN_.indexOf(positionStatus_(l)) >= 0) c17.items.push({ id: l.Line_ID, label: label, detail: 'No reporting level' });
     const offer = ymd_(l.Offer_Date), doj = ymd_(l.Actual_DOJ), rec = ymd_(l.Receipt_Date);
     if (String(l.Offer_Sent).toUpperCase() === 'YES' && !offer) c2.items.push({ id: l.Line_ID, label: label, detail: 'Offer sent = Yes' });
     const asg = ymd_(l.Assigned_On);

@@ -18,6 +18,7 @@ function apiBootstrapRun_() {
     depts: deptMaster_().filter(function (d) { return d.active; }).map(function (d) { return { dept: d.dept, bu: d.bu, division: d.division }; }),   // v244: one list (Org.gs deptMaster_)
     deptDiv: deptDivisions_(),   // v245: division by department name, older names included, for the pipeline filters
     grades: gradesForClient_(),
+    reportingLevels: rlActive_(),   // v257: the levels offered on the position form
     tatRules: (function () { const s = settings_(); return tatRulesMap_(Number(s.NOTICE_GRACE_DAYS) || 30, Number(s.TAT_AT_RISK_PCT) || 0.8); })(),
     panel: panelMembers_(false),
     historicHours: historicHours_(),
@@ -113,6 +114,7 @@ function apiPacked(fn, args) {
 function apiSavePosition(data) { return once_('apiSavePosition', function () { return timed_('apiSavePosition', apiSavePositionRun_, arguments); }, arguments, !(data && data.Line_ID)); }   // v247: a new position is written once; an edit always saves
 function apiSavePositionRun_(data) {
   const u = currentUser_();
+  rlSchema_();   // v257: the Reporting_Level column and its list exist before the first save that carries it (lazy, no schema-version raise)
   const ctx = tatContext_();
   const patch = prepare_(T.MRF, data);
   delete patch.JD_Confirmed_Date; delete patch.SQ_Confirmed_Date;
@@ -127,6 +129,7 @@ function apiSavePositionRun_(data) {
   if (old) { delete patch.BGV_Prev_Org_Date; delete patch.BGV_Current_Org_Date; delete patch.BGV_Remarks; }   // read-only on an existing position: the BGV tracker keeps them
   if (old && !isLead_(u)) delete patch.Recruiter;   // only a lead reassigns a position (the form locks it; this closes the direct call)
   checkDesignation_(patch, old);
+  rlCheck_(patch, old);   // v257
   // Notice beyond the grace is always exempt (v151) and needs no proof (v156); a changed notice resets the Head of HR's optional check.
   if ('Notice_Period_Days' in patch) {
     const was = old ? Number(old.Notice_Period_Days) || 0 : 0, now = Number(patch.Notice_Period_Days) || 0;
@@ -281,7 +284,7 @@ function apiAddPositionLinesRun_(data, count) {
   const out = [];
   for (let i = 0; i < count; i++) {
     const copy = Object.assign({}, data, { Line_ID: '', No_Of_Positions: 1 });
-    out.push(apiSavePosition(copy));
+    out.push(apiSavePositionRun_(copy));   // v257: not apiSavePosition: its replay guard (once_) saw N identical calls and returned the first line N times, so several positions made one
   }
   return out;
 }

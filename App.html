@@ -1600,13 +1600,14 @@ async function viewPositions(v) {
     <div class="filters">
       <div class="field search"><label for="pq">Search</label><input id="pq" type="search" placeholder="MRF no, position, remark" value="${esc(f.q)}"></div>
       <div class="field"><label for="prec">Recruiter</label><select id="prec">${opts(S.boot.recruiters, f.recruiter)}</select></div>
-      <div class="field"><label for="pband">Band</label><select id="pband">${opts([['M','M levels'],['W','W levels'],['T','Trainees']], f.band)}</select></div>
+      <div class="field"><label for="pband">Grade band</label><select id="pband">${opts([['M','M-grade'],['W','W-grade'],['T','Trainees']], f.band)}</select></div>
+      <div class="field"><label for="prl">Reporting level</label><select id="prl">${opts([['-', 'Not set']].concat((S.boot.reportingLevels || []).map(x => [x, x])), f.rl || '')}</select></div>
       <div class="field"><label for="pdept">Department</label><select id="pdept">${opts(depts, f.dept)}</select></div>
     </div>
     <div id="rcBanner"></div>
     <div class="chips" id="pchips"></div>
     <div class="table-wrap"><table><thead><tr>
-      <th data-k="MRF_No">MRF no</th><th data-k="Position">Position</th><th data-k="Grade">Grade</th><th data-k="Recruiter">Recruiter</th>
+      <th data-k="MRF_No">MRF no</th><th data-k="Position">Position</th><th data-k="Grade">Grade</th><th data-k="Reporting_Level">Reporting level</th><th data-k="Recruiter">Recruiter</th>
       <th data-k="Receipt_Date">Received</th><th data-k="Position_Status">Status</th><th data-k="${isLead() ? 'Pos_Days_Taken' : 'Days_Taken'}" title="${isLead() ? 'Position TAT, counted from MRF approval' : 'Your TAT, counted from the date the position was assigned'}">TAT used</th><th data-k="EDOJ">Expected / actual DOJ</th>
     </tr></thead><tbody id="ptbody"></tbody></table></div>
     <div class="pager" id="ppager"></div>`;
@@ -1618,8 +1619,9 @@ async function viewPositions(v) {
     if (!ignoreStatus && !f.sel.length && s === 'Removed') return false;
     if (f.recruiter && String(p.Recruiter).trim() !== f.recruiter && !(p.Tagged || []).includes(f.recruiter)) return false;
     if (f.band && String(p.Grade)[0] !== f.band) return false;
+    if (f.rl === '-' ? String(p.Reporting_Level || '').trim() : f.rl && String(p.Reporting_Level || '').trim() !== f.rl) return false;
     if (f.dept && p.Dept !== f.dept) return false;
-    if (f.q) { const q = f.q.toLowerCase(); if (![p.MRF_No, p.Position, p.Dept, p.Remarks, p.Line_ID].join(' ').toLowerCase().includes(q)) return false; }
+    if (f.q) { const q = f.q.toLowerCase(); if (![p.MRF_No, p.Position, p.Dept, p.Remarks, p.Line_ID, p.Reporting_Level].join(' ').toLowerCase().includes(q)) return false; }
     return true;
   };
   const renderChips = () => {
@@ -1642,10 +1644,10 @@ async function viewPositions(v) {
     const slice = rows.slice(f.page * PAGE, (f.page + 1) * PAGE);
     late('#ptbody').innerHTML = slice.length ? slice.map(p => `<tr data-id="${esc(p.Line_ID)}">
       <td class="nw">${esc(p.MRF_No)}<span class="sub">${esc(p.Line_ID)}</span></td>
-      <td>${esc(p.Position)}<span class="sub">${esc(p.Dept)}</span></td><td>${esc(p.Grade)}${p.Designation ? `<span class="sub">${esc(p.Designation)}</span>` : ''}</td><td>${esc(lineWho(p))}</td>
+      <td>${esc(p.Position)}<span class="sub">${esc(p.Dept)}</span></td><td>${esc(p.Grade)}${p.Designation ? `<span class="sub">${esc(p.Designation)}</span>` : ''}</td><td>${esc(p.Reporting_Level || '')}</td><td>${esc(lineWho(p))}</td>
       <td class="nw">${fmtDate(p.Receipt_Date)}</td><td>${status(p.Position_Status)}</td><td>${burn(p)}${exemptBadge(p)}</td>
       <td class="nw">${p.Actual_DOJ ? fmtDate(p.Actual_DOJ) : p.EDOJ ? fmtDate(p.EDOJ) + '<span class="sub">expected</span>' : ''}</td></tr>`).join('')
-      : `<tr><td colspan="8" class="empty">No positions match these filters.</td></tr>`;
+      : `<tr><td colspan="9" class="empty">No positions match these filters.</td></tr>`;
     $$('#ptbody tr[data-id]').forEach(tr => tr.addEventListener('click', () => positionDrawer(lineById(tr.dataset.id))));
     const pages = Math.ceil(rows.length / PAGE);
     late('#ppager').innerHTML = `${rows.length} positions ${pages > 1 ? `· page ${f.page + 1} of ${pages} <button class="btn" id="pprev" ${f.page ? '' : 'disabled'}>Previous</button><button class="btn" id="pnext" ${f.page < pages - 1 ? '' : 'disabled'}>Next</button>` : ''}`;
@@ -1661,6 +1663,7 @@ async function viewPositions(v) {
   document.addEventListener('positions-updated', onUpdated);
   $('#prec').addEventListener('change', e => { f.recruiter = e.target.value; f.page = 0; apply(); });
   $('#pband').addEventListener('change', e => { f.band = e.target.value; f.page = 0; apply(); });
+  $('#prl').addEventListener('change', e => { f.rl = e.target.value; f.page = 0; apply(); });
   $('#pdept').addEventListener('change', e => { f.dept = e.target.value; f.page = 0; apply(); });
   $$('th[data-k]', v).forEach(th => th.addEventListener('click', () => {
     const k = th.dataset.k, dir = th.dataset.dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
@@ -1745,6 +1748,7 @@ function positionFields(isNew, p, orig) {
     { k: 'Designation', l: 'Designation', t: 'select', req: desigOpts(p && p.Grade).length > 0, opts: desigOpts(p && p.Grade, p && p.Designation),
       hint: 'The title within the grade. The JD and screening questions use this, not the whole grade list.' },
     { k: 'Dept', l: 'Department', t: 'select', req: true, opts: S.boot.depts.map(d => d.dept) },
+    { k: 'Reporting_Level', l: 'Reporting level', t: 'select', req: isNew || !!(p && p.Reporting_Level), opts: (S.boot.reportingLevels || []).slice(), hint: isNew ? 'Which level this position reports at. The Head of HR can change the list under Admin, Reporting levels.' : (p && p.Reporting_Level ? '' : 'Not set yet. Pick one so this position shows in the reports by level.') },
     { k: 'Recruiter', l: 'Recruiter (TA SPOC)', t: 'select', opts: S.boot.recruiters, ro: !isLead() },
     isNew ? { k: '_count', l: 'Number of positions', t: 'number', hint: 'Creates one line per position, as in the tracker.' } : { k: 'No_Of_Positions', l: 'Positions on this line', t: 'number', ro: true },
     { section: 'Requisition details' },
@@ -5033,6 +5037,59 @@ async function renderDayStatusAdmin(el) {
   };
   draw();
 }
+/* v257: Admin, Reporting levels. The list is renamed, added to, reordered and switched off here; a rename reaches every position that carries the level. */
+async function renderReportingLevels(el) {
+  let res; try { res = await api('apiReportingLevels'); } catch (e) { el.innerHTML = `<div class="empty">${esc(e)}</div>`; return; }
+  let list = res.levels.map(l => Object.assign({ name: l.level }, l));
+  const refreshBoot = r => { S.boot.reportingLevels = r.levels.filter(l => l.active).map(l => l.level); };
+  const draw = () => {
+    el.innerHTML = `<section class="panel"><h2>Reporting levels</h2><p class="hint">The reporting level is picked on every MRF position and shows in the reports. Rename a level here and every position that carries it changes with it. A level that is switched off is hidden from the form; positions that already carry it keep it. Levels are never deleted.</p>
+      <div class="table-wrap"><table><thead><tr><th>Order</th><th>Level</th><th class="num">Positions</th><th>Active</th></tr></thead><tbody>
+      ${list.map((l, i) => `<tr style="cursor:default" data-i="${i}"><td style="white-space:nowrap;width:1%"><button class="icon-btn" data-mv="-1" aria-label="Move up" style="display:inline-block;padding:2px 5px;min-width:0">\u2191</button><button class="icon-btn" data-mv="1" aria-label="Move down" style="display:inline-block;padding:2px 5px;min-width:0">\u2193</button></td>
+        <td><input data-f="name" value="${esc(l.name)}" maxlength="40" placeholder="New level" aria-label="Level name" style="width:100%;min-width:80px"></td>
+        <td class="num">${l.level ? orgN(l.n) : ''}</td>
+        <td><input type="checkbox" data-f="active"${l.active ? ' checked' : ''} aria-label="Active"></td></tr>`).join('')}
+      </tbody></table></div><div class="drawer-actions" style="position:static"><button class="btn" id="rlAdd">Add level</button><button class="btn primary" id="rlSave">Save</button></div>
+      <p class="hint" style="margin-top:10px">${res.blank ? `<b>${orgN(res.blank)}</b> position${res.blank === 1 ? ' has' : 's have'} no reporting level yet. Set them in bulk below.` : 'Every position has a reporting level.'}${res.other ? ` ${res.other} level name${res.other === 1 ? '' : 's'} on positions ${res.other === 1 ? 'is' : 'are'} not in this list.` : ''}</p></section>
+      <section class="panel" id="rlBulk" style="margin-top:16px"></section>`;
+    $$('tr[data-i]', el).forEach(tr => { const i = +tr.dataset.i;
+      $$('[data-f]', tr).forEach(inp => inp.oninput = inp.onchange = () => { list[i][inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : inp.value; });
+      $$('[data-mv]', tr).forEach(b => b.onclick = () => { const j = i + Number(b.dataset.mv); if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; draw(); }); });
+    $('#rlAdd').onclick = () => { list.push({ level: '', name: '', active: true, n: 0 }); draw(); };
+    $('#rlSave').onclick = async e => {
+      const renames = list.filter(l => l.level && String(l.name).replace(/\s+/g, ' ').trim() !== l.level);
+      const affected = renames.reduce((s, l) => s + l.n, 0);
+      if (renames.length && !(await askConfirm(`Rename ${renames.map(l => `\u201c${l.level}\u201d to \u201c${String(l.name).trim()}\u201d`).join(', ')}? ${affected} position${affected === 1 ? '' : 's'} will show the new name.`))) return;
+      busy(e.target, true, 'Saving\u2026');
+      try { res = await api('apiSaveReportingLevels', list.map(l => ({ level: l.level, name: l.name, active: l.active }))); refreshBoot(res); list = res.levels.map(l => Object.assign({ name: l.level }, l)); toast(res.renamed ? `Saved. ${res.renamed} position${res.renamed === 1 ? '' : 's'} renamed` : 'Reporting levels saved'); draw(); }
+      catch (err) { failed(err, e.target, 'Save'); }
+    };
+    renderBulk();
+  };
+  const renderBulk = async () => {
+    const box = $('#rlBulk', el); if (!res.blank) { box.innerHTML = ''; return; }
+    let g; try { g = await api('apiReportingLevelBlank'); } catch (e) { box.innerHTML = `<div class="empty">${esc(e)}</div>`; return; }
+    const act = list.filter(l => l.level && l.active).map(l => l.level);
+    let by = S.rlBy || 'grade';
+    const groups = () => { if (by === 'both') return g.groups; const m = {}; g.groups.forEach(x => { (m[x.grade] = m[x.grade] || { grade: x.grade, dept: '', n: 0 }).n += x.n; }); return Object.keys(m).sort().map(k => m[k]); };
+    const paint = () => {
+      box.innerHTML = `<h2>Set the reporting level of existing positions</h2><p class="hint">Positions with no level, counted by grade. Pick a level for each group and press Set. Only positions with no level are changed, and each change is recorded in the change history.</p>
+        <div class="field" style="max-width:260px"><label for="rlBy">Group by</label><select id="rlBy"><option value="grade"${by === 'grade' ? ' selected' : ''}>Grade</option><option value="both"${by === 'both' ? ' selected' : ''}>Grade and department</option></select></div>
+        <div class="table-wrap"><table><thead><tr><th>Grade</th><th>Department</th><th class="num">Positions</th><th>Level</th></tr></thead><tbody>
+        ${groups().map((x, i) => `<tr style="cursor:default" data-g="${i}"><td>${esc(x.grade)}</td><td>${esc(x.dept)}</td><td class="num">${orgN(x.n)}</td><td><select data-f="lv" aria-label="Level for ${esc(x.grade)} ${esc(x.dept)}" style="width:100%;min-width:70px;max-width:105px"><option value="">Leave</option>${act.map(a => `<option>${esc(a)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+        <div class="drawer-actions" style="position:static"><button class="btn primary" id="rlSet">Set</button></div>`;
+      $('#rlBy', box).onchange = e => { by = S.rlBy = e.target.value; paint(); };
+      $('#rlSet', box).onclick = async e => {
+        const gs = groups(), as = $$('tr[data-g]', box).map(tr => ({ x: gs[+tr.dataset.g], level: $('[data-f=lv]', tr).value })).filter(a => a.level).map(a => ({ grade: a.x.grade, dept: a.x.dept, level: a.level }));
+        if (!as.length) { toast('Pick a level for at least one row', true); return; }
+        busy(e.target, true, 'Setting\u2026');
+        try { const r = await api('apiReportingLevelBulkSet', as); toast(`${r.set} position${r.set === 1 ? '' : 's'} set`); res = await api('apiReportingLevels'); list = res.levels.map(l => Object.assign({ name: l.level }, l)); draw(); } catch (err) { failed(err, e.target, 'Set'); }
+      };
+    };
+    paint();
+  };
+  draw();
+}
 async function renderGrades(el) {
   let res; try { res = await api('apiGradeSetup'); } catch (e) { el.innerHTML = `<div class="empty">${esc(e)}</div>`; return; }
   let grades = res.grades.map(g => Object.assign({}, g)), desigs = res.desigs.map(d => Object.assign({}, d)), only = S.gradeFilter || '';
@@ -5322,7 +5379,7 @@ async function viewAdmin(v) {
       <button role="tab" data-t="grades" aria-selected="${f.tab === 'grades'}">Grades & designations</button>${can('org_manage') ? `<button role="tab" data-t="org" aria-selected="${f.tab === 'org'}">Org structure</button>` : ''}
       <button role="tab" data-t="kpit" aria-selected="${f.tab === 'kpit'}">KPI targets</button>
       <button role="tab" data-t="tex" aria-selected="${f.tab === 'tex'}">TAT exemptions</button>
-      <button role="tab" data-t="dstat" aria-selected="${f.tab === 'dstat'}">Day\u2019s Status</button>${can('tat_view') ? `<button role="tab" data-t="tat" aria-selected="${f.tab === 'tat'}">TAT rules</button>` : ''}${can('users_view') ? `<button role="tab" data-t="users" aria-selected="${f.tab === 'users'}">Users</button>` : ''}<button role="tab" data-t="roles" aria-selected="${f.tab === 'roles'}">Roles &amp; permissions</button>${can('tat_view') ? `<button role="tab" data-t="routes" aria-selected="${f.tab === 'routes'}">Hiring routes</button>` : ''}${can('lead') ? `<button role="tab" data-t="checkin" aria-selected="${f.tab === 'checkin'}">Check-in plan</button>` : ''}${can('policy_manage') ? `<button role="tab" data-t="policies" aria-selected="${f.tab === 'policies'}">Policies</button>` : ''}${can('voice_agent') ? `<button role="tab" data-t="voice" aria-selected="${f.tab === 'voice'}">Voice agent</button>` : ''}${(can('ai_settings') || can('ai_credentials') || can('ai_usage')) ? `<button role="tab" data-t="ai" aria-selected="${f.tab === 'ai'}">AI Recruitment</button>` : ''}</div>
+      <button role="tab" data-t="dstat" aria-selected="${f.tab === 'dstat'}">Day\u2019s Status</button>${['Head of HR', 'Admin'].includes(S.boot.user.role) ? `<button role="tab" data-t="rlev" aria-selected="${f.tab === 'rlev'}">Reporting levels</button>` : ''}${can('tat_view') ? `<button role="tab" data-t="tat" aria-selected="${f.tab === 'tat'}">TAT rules</button>` : ''}${can('users_view') ? `<button role="tab" data-t="users" aria-selected="${f.tab === 'users'}">Users</button>` : ''}<button role="tab" data-t="roles" aria-selected="${f.tab === 'roles'}">Roles &amp; permissions</button>${can('tat_view') ? `<button role="tab" data-t="routes" aria-selected="${f.tab === 'routes'}">Hiring routes</button>` : ''}${can('lead') ? `<button role="tab" data-t="checkin" aria-selected="${f.tab === 'checkin'}">Check-in plan</button>` : ''}${can('policy_manage') ? `<button role="tab" data-t="policies" aria-selected="${f.tab === 'policies'}">Policies</button>` : ''}${can('voice_agent') ? `<button role="tab" data-t="voice" aria-selected="${f.tab === 'voice'}">Voice agent</button>` : ''}${(can('ai_settings') || can('ai_credentials') || can('ai_usage')) ? `<button role="tab" data-t="ai" aria-selected="${f.tab === 'ai'}">AI Recruitment</button>` : ''}</div>
     <div id="adBody" style="margin-top:16px">${skRows(6, 3)}</div>`;
   $$('.tabs button', v).forEach(b => b.onclick = () => { f.tab = b.dataset.t; viewAdmin(v); });
   const el = $('#adBody');
@@ -5339,6 +5396,7 @@ async function viewAdmin(v) {
   if (f.tab === 'kpit') return renderKpiTargets(el);
   if (f.tab === 'tex') return renderExemptAdmin(el);
   if (f.tab === 'dstat') return renderDayStatusAdmin(el);
+  if (f.tab === 'rlev') return renderReportingLevels(el);
   if (f.tab === 'rules') {
     let cfg; try { cfg = await api('apiTaskAdmin'); } catch (e) { el.innerHTML = `<div class="empty">${esc(e)}</div>`; return; }
     {
@@ -9416,7 +9474,8 @@ function pipeFilterLines(list, f, depts) {
     if (f.div && (dv[p.Dept] || '') !== f.div) return false;
     if (f.dept && p.Dept !== f.dept) return false;
     if (f.band && String(p.Grade || '')[0] !== f.band) return false;
-    if (words.length) { const hay = [p.MRF_No, p.Position, p.Designation, p.Dept, dv[p.Dept], p.Recruiter, p.Grade, p.Line_ID, s].join(' ').toLowerCase(); if (!words.every(w => hay.includes(w))) return false; }
+    if (f.rl === '-' ? String(p.Reporting_Level || '').trim() : f.rl && String(p.Reporting_Level || '').trim() !== f.rl) return false;
+    if (words.length) { const hay = [p.MRF_No, p.Position, p.Designation, p.Dept, dv[p.Dept], p.Recruiter, p.Grade, p.Reporting_Level, p.Line_ID, s].join(' ').toLowerCase(); if (!words.every(w => hay.includes(w))) return false; }
     return true;
   }).sort((a, b) => String(b.Receipt_Date).localeCompare(String(a.Receipt_Date)));
 }
@@ -9458,7 +9517,8 @@ async function viewPipeline(v) {
         <div class="field"><label for="pfDiv">Division</label><select id="pfDiv">${opts(divs, f.div || '')}</select></div>
         <div class="field"><label for="pfDept">Department</label><select id="pfDept"></select></div>
         <div class="field"><label for="pfSt">Status</label><select id="pfSt">${opts([['Active', 'Open and offered'], ['All', 'All statuses'], ['Open', 'Open'], ['Offered', 'Offered'], ['Closed', 'Closed (joined)'], ['Replaced', 'Replaced after a backout'], ['Other', 'On hold, not needed, no vacancy']], f.status, false)}</select></div>
-        <div class="field"><label for="pfBand">Grade band</label><select id="pfBand">${opts([['M', 'M levels'], ['W', 'W levels'], ['T', 'Trainees']], f.band || '')}</select></div>
+        <div class="field"><label for="pfBand">Grade band</label><select id="pfBand">${opts([['M', 'M-grade'], ['W', 'W-grade'], ['T', 'Trainees']], f.band || '')}</select></div>
+        <div class="field"><label for="pfRl">Reporting level</label><select id="pfRl">${opts([['-', 'Not set']].concat((S.boot.reportingLevels || []).map(x => [x, x])), f.rl || '')}</select></div>
       </div>
       <div id="pfMatches" aria-live="polite"></div>
       <div class="filters"><div class="field" style="flex:1;min-width:280px"><label for="pLine">Position <span class="sub" id="pfCount" aria-live="polite"></span></label><select id="pLine"></select></div>
@@ -9468,7 +9528,7 @@ async function viewPipeline(v) {
     </div>
     <div id="pBody">${skBoard(SK_STAGES)}</div>`;
   /* The position list: only the positions that pass the filters, with the one that is open always present so the page does not jump. */
-  const savePf = () => { try { localStorage.setItem(PF_KEY_, JSON.stringify({ rec: f.rec || '', div: f.div || '', dept: f.dept || '', status: f.status, band: f.band || '' })); } catch (e) { } };
+  const savePf = () => { try { localStorage.setItem(PF_KEY_, JSON.stringify({ rec: f.rec || '', div: f.div || '', dept: f.dept || '', status: f.status, band: f.band || '', rl: f.rl || '' })); } catch (e) { } };
   let order = [];
   const drawPicker = () => {
     const list = shown(), cur = mine.find(p => p.Line_ID === f.line), has = list.some(p => p.Line_ID === f.line);
@@ -9493,7 +9553,8 @@ async function viewPipeline(v) {
   $('#pfDept').onchange = e => { f.dept = e.target.value; if (f.dept) f.div = (depts.find(x => x.dept === f.dept) || {}).division || f.div || ''; late('#pfDiv').innerHTML = opts(divs, f.div || ''); refilter(); };
   $('#pfSt').onchange = e => { f.status = e.target.value; refilter(); };
   $('#pfBand').onchange = e => { f.band = e.target.value; refilter(); };
-  $('#pfClear').onclick = () => { f.q = ''; f.rec = ''; f.div = ''; f.dept = ''; f.status = 'Active'; f.band = ''; savePf(); $('#pfQ').value = ''; if ($('#pfRec')) $('#pfRec').value = ''; late('#pfDiv').innerHTML = opts(divs, ''); $('#pfSt').value = 'Active'; $('#pfBand').value = ''; late('#pfMatches').innerHTML = ''; drawDepts(); drawPicker(); };
+  $('#pfRl').onchange = e => { f.rl = e.target.value; refilter(); };
+  $('#pfClear').onclick = () => { f.q = ''; f.rec = ''; f.div = ''; f.dept = ''; f.status = 'Active'; f.band = ''; f.rl = ''; savePf(); $('#pfQ').value = ''; $('#pfRl').value = ''; if ($('#pfRec')) $('#pfRec').value = ''; late('#pfDiv').innerHTML = opts(divs, ''); $('#pfSt').value = 'Active'; $('#pfBand').value = ''; late('#pfMatches').innerHTML = ''; drawDepts(); drawPicker(); };
   /* The search box filters the positions as you type and, from 2 characters, lists candidates of that name; one click opens their position and card. */
   let pfTimer = null, pfSeq = 0;
   const showMatches = async () => {
