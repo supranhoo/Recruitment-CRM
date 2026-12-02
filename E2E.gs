@@ -89,7 +89,7 @@ function e2eRun_(trash) {
   const dept = (lines.filter(function (l) { return l.Dept; })[0] || {}).Dept || 'HR-HUMAN RESOURCES';
   const m5 = ((boot && boot.grades || []).filter(function (g) { return g.grade === 'M5'; })[0] || {}).designations || [];
   const newLines = t('B1 add MRF with 2 positions', function () {
-    const r = apiAddPositionLines({ Position: 'E2E TEST POSITION', Designation: m5[0] || '', Grade: 'M5', Dept: dept, Receipt_Date: today, Recruiter: String(rec), Approval_Status: 'Approved',
+    const r = apiAddPositionLines({ Reporting_Level: 'L1', Position: 'E2E TEST POSITION', Designation: m5[0] || '', Grade: 'M5', Dept: dept, Receipt_Date: today, Recruiter: String(rec), Approval_Status: 'Approved',
       Offer_Sent: 'No', MRF_No: 'E2E-1', Tech_Panel: 'Jaspal Bhanker', Final_Panel: 'Gaurav Budhia', JD_Text: 'Test JD', Vacancy_Reason: 'Replacement', Budget_CTC: '6-8 LPA' }, 2);
     return r.length === 2 && r[0].Position_Status === 'Open' && Number(r[0].Final_TAT) === 50 ? r : false;
   }) || [];
@@ -298,8 +298,8 @@ function e2eRun_(trash) {
   });
   t('Z6 a card moves to another position of the same MRF and keeps its stage', function () {
     _tables = {};
-    const l1 = apiSavePosition({ Position: 'E2E MOVE A', Grade: 'M5', Dept: L1.Dept, Receipt_Date: ymd_(new Date()), MRF_No: 'E2E-MOVE-1', Recruiter: L1.Recruiter, Approval_Status: 'Approved' });
-    const l2 = apiSavePosition({ Position: 'E2E MOVE B', Grade: 'M5', Dept: L1.Dept, Receipt_Date: ymd_(new Date()), MRF_No: 'E2E-MOVE-1', Recruiter: L1.Recruiter, Approval_Status: 'Approved' });
+    const l1 = apiSavePosition({ Reporting_Level: 'L1', Position: 'E2E MOVE A', Grade: 'M5', Dept: L1.Dept, Receipt_Date: ymd_(new Date()), MRF_No: 'E2E-MOVE-1', Recruiter: L1.Recruiter, Approval_Status: 'Approved' });
+    const l2 = apiSavePosition({ Reporting_Level: 'L1', Position: 'E2E MOVE B', Grade: 'M5', Dept: L1.Dept, Receipt_Date: ymd_(new Date()), MRF_No: 'E2E-MOVE-1', Recruiter: L1.Recruiter, Approval_Status: 'Approved' });
     const c = apiSaveCandidate({ Name: 'E2E Mover', Mobile: '9111122292', Line_ID: l1.Line_ID, Position: l1.Position, Dept: L1.Dept }, true).saved;
     _tables = {}; const a = apiPipeline(l1.Line_ID).apps.filter(function (x) { return x.Candidate_ID === c.Candidate_ID; })[0];
     apiMoveStage(a.App_ID, 'Screened', { _fromScreening: true, answers: {} });
@@ -486,7 +486,7 @@ function e2eRun_(trash) {
     return (day ? day.cards : 0) === d.team.Sourced && (day ? day.typed : 0) === 0 ? 'cards ' + d.team.Sourced : false;
   });
   const LD = t('AD0 a position received 10 days ago with no approved date typed', function () {
-    const r = apiAddPositionLines({ Position: 'E2E APPROVED DATE', Designation: m5[0] || '', Grade: 'M5', Dept: dept, Receipt_Date: addDays_(today, -10), Recruiter: String(rec), Approval_Status: 'Approved',
+    const r = apiAddPositionLines({ Reporting_Level: 'L1', Position: 'E2E APPROVED DATE', Designation: m5[0] || '', Grade: 'M5', Dept: dept, Receipt_Date: addDays_(today, -10), Recruiter: String(rec), Approval_Status: 'Approved',
       Offer_Sent: 'No', MRF_No: 'E2E-AD', Vacancy_Reason: 'Replacement', Budget_CTC: '6-8 LPA', JD_Text: 'Test JD' }, 1);
     return r.length === 1 ? r[0] : false;
   }) || {};

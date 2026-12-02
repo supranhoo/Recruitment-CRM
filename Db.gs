@@ -17,7 +17,7 @@ function sheet_(name) {
 }
 
 /** Small, rarely-changed tables are kept in the script cache for 10 minutes (dropped on every app write). */
-const CACHED_TABLES_ = ['Voice_DND', 'Position_Recruiters', 'Settings', 'M_Grades', 'M_Designations', 'M_Exemption_Reasons', 'TAT_Exemptions', 'TAT_Rules', 'CTC_Rules', 'M_Recruiters', 'M_Lists', 'M_Departments', 'Org_Divisions', 'Org_Departments', 'Org_Dept_Map', 'KPI_Targets', 'M_Panel_Members', 'Users', 'BGV_Rules'];
+const CACHED_TABLES_ = ['Voice_DND', 'Position_Recruiters', 'Settings', 'M_Grades', 'M_Designations', 'M_Reporting_Levels', 'M_Exemption_Reasons', 'TAT_Exemptions', 'TAT_Rules', 'CTC_Rules', 'M_Recruiters', 'M_Lists', 'M_Departments', 'Org_Divisions', 'Org_Departments', 'Org_Dept_Map', 'KPI_Targets', 'M_Panel_Members', 'Users', 'BGV_Rules'];
 const TABLE_CACHE_SECONDS_ = 600;
 function tableCacheKey_(name) { return 'tbl3_' + dbTag_() + '_' + name; }   // tagged by database file: the test copy's tables never reach the real app
 function dropTableCache_(name) {
