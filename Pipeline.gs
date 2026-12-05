@@ -1279,7 +1279,7 @@ function apiDocFile(docId) {
 /* ---------------- Structured screening questions, candidate screening and fitment (v53) ----------------
  * A question set is {v:2, items:[...]}; each item: id, sec (E eligibility / R role fit / P practical), theme, q, type
  * (text / number / yesno), need (what is required, shown to the candidate's assessor), min / max / partly (number rules),
- * expect ('Yes' for yes/no), imp (M / I / N), ko (knock-out, eligibility only), source, good, watch.
+ * expect ('Yes' for yes/no), imp (M / I / N), ko (knock-out: eligibility or role fit), source, good, watch.
  * Older sets (a plain list of questions) are read as role-fit text questions. */
 const SQ_SECS_ = ['E', 'R', 'P'], SQ_TYPES_ = ['text', 'number', 'yesno'], SQ_IMPS_ = ['M', 'I', 'N'];
 const SQ_WEIGHT_ = { M: 3, I: 2, N: 1 }, SQ_FACTOR_ = { M: 1, P: 0.5, G: 0 };
@@ -1334,7 +1334,7 @@ function sqNormalize_(items) {
     const sec = SQ_SECS_.indexOf(it.sec) >= 0 ? it.sec : 'R', type = SQ_TYPES_.indexOf(it.type) >= 0 ? it.type : 'text';
     cnt[sec]++;
     const o = { id: sec + cnt[sec], sec: sec, theme: sec === 'R' ? String(it.theme || '').trim().slice(0, 60) : '', label: (String(it.label || '').trim() || q.replace(/\?$/, '')).slice(0, 60), q: q.slice(0, 300), type: type,
-      need: String(it.need || '').trim().slice(0, 300), imp: sec === 'P' ? '' : (SQ_IMPS_.indexOf(it.imp) >= 0 ? it.imp : 'I'), ko: sec === 'E' && !!it.ko,
+      need: String(it.need || '').trim().slice(0, 300), imp: sec === 'P' ? '' : (SQ_IMPS_.indexOf(it.imp) >= 0 ? it.imp : 'I'), ko: sec !== 'P' && !!it.ko,   // v261: a knock-out can be an eligibility or a role-fit question; a practical question is not rated
       source: String(it.source || '').trim().slice(0, 160), good: String(it.good || '').trim().slice(0, 400), watch: String(it.watch || '').trim().slice(0, 200) };
     if (type === 'number') { o.min = sqNum_(it.min); o.max = sqNum_(it.max); o.partly = sqNum_(it.partly); }
     if (type === 'yesno') o.expect = it.expect === 'No' ? 'No' : 'Yes';

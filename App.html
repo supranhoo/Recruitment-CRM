@@ -4085,7 +4085,7 @@ function renderDocFlow(body, F, lineId, after) {
     const r = new FileReader(); r.onload = async () => { try { await api('apiUploadDoc', 'MRF', lineId, 'JD_File', file.name, mime, String(r.result).split(',')[1]); toast('JD uploaded as a new version'); reload(); } catch (err) { toast(err, true); } }; r.readAsDataURL(file); };
   if ($('#dvType', body)) $('#dvType', body).onclick = () => { $('#dvTypeBox', body).hidden = false; $('#dvText', body).focus(); };
   if ($('#dvTextSave', body)) $('#dvTextSave', body).onclick = e => busy(e.target, async () => { await api('apiDocAddJdText', lineId, $('#dvText', body).value); toast('JD saved as a new version'); reload(); });
-  const sqEd = $('#dvSqEd', body) ? mountSqEditor($('#dvSqEd', body), edSeed, { draft: () => api('apiSqDraft', lineId), suggest: aiFeatureOn('sqgen') ? cur => api('apiAiSuggestQuestions', lineId, cur) : null, onSave: async items => { await api('apiSaveScreeningQuestions', lineId, items); toast('Questions saved as a new version. Share them with the department.'); reload(); } }) : null;
+  const sqEd = $('#dvSqEd', body) ? mountSqEditor($('#dvSqEd', body), edSeed, { draft: () => api('apiSqDraft', lineId), suggest: aiFeatureOn('sqgen') ? cur => api('apiAiSuggestQuestions', lineId, cur) : null, suggestDetails: aiFeatureOn('sqgen') ? qs => api('apiAiSuggestDetails', lineId, qs) : null, onSave: async items => { await api('apiSaveScreeningQuestions', lineId, items); toast('Questions saved as a new version. Share them with the department.'); reload(); } }) : null;
   const openFix = id => { const box = $('#dvEditBox', body); if (box) box.open = true; if (sqEd) setTimeout(() => { id ? sqEd.focusItem(id) : sqEd.focusFirstMissing(); }, 30); };
   if ($('#dvComplete', body)) $('#dvComplete', body).onclick = () => openFix();
   $$('[data-sqfix]', body).forEach(b => b.onclick = () => openFix(b.dataset.sqfix));
@@ -4134,7 +4134,7 @@ function sqScoreC(items, answers) {
   });
   const pct = max ? Math.round(100 * earned / max) : 0, complete = total > 0 && rated === total;
   const band = ko.length ? 'Not eligible' : !complete ? 'Incomplete' : pct >= 85 ? 'Strong' : pct >= 70 ? 'Good' : pct >= 50 ? 'Borderline' : 'Weak';
-  const kos = items.filter(i => i.sec === 'E' && i.ko);
+  const kos = items.filter(i => i.sec !== 'P' && i.ko);
   return { pct, band, met, partly, gaps, rated, total, complete, koFailed: ko, koTotal: kos.length, koMet: kos.filter(i => sqRateC(i, answers[i.id]) === 'M').length };
 }
 function bandText(b) { return ['Strong', 'Good', 'Borderline', 'Weak'].includes(b) ? b + ' fit' : (b || 'Not screened'); }
@@ -4221,9 +4221,9 @@ async function pdfScreening(S) {
     y = doc.lastAutoTable.finalY + 7;
   }
   if (R.length) {
-    y = pdfHead(doc, y, 'Role fit');
+    y = pdfHead(doc, y, 'Role fit', R.some(i => i.ko) ? 'Red number: knock-out requirement' : '');
     doc.autoTable(Object.assign({}, PDF_TABLE, { startY: y, head: [['#', 'Asked about', 'Candidate\u2019s answer', 'Rating']],
-      body: R.map(i => [{ content: i.id, styles: { fontStyle: 'bold', textColor: PDF_C.navy, fillColor: PDF_C.soft } }, i.label + (i.imp === 'M' ? '  (must)' : ''), (ans[i.id] || {}).a || '\u2014', rateCell(sqRateC(i, ans[i.id]))]),
+      body: R.map(i => [{ content: i.id, styles: { fontStyle: 'bold', textColor: i.ko ? PDF_C.red : PDF_C.navy, fillColor: i.ko ? PDF_C.redbg : PDF_C.soft } }, i.label + (i.ko ? '  (knock-out)' : i.imp === 'M' ? '  (must)' : ''), (ans[i.id] || {}).a || '\u2014', rateCell(sqRateC(i, ans[i.id]))]),
       columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 60 }, 3: { cellWidth: 19 } } }));
     y = doc.lastAutoTable.finalY + 7;
   }
@@ -4255,9 +4255,9 @@ async function pdfQuestions(meta, items) {
   const E = items.filter(i => i.sec === 'E'), R = items.filter(i => i.sec === 'R'), Pr = items.filter(i => i.sec === 'P');
   pdfTitle(doc, 'Screening questions', meta.position, [meta.grade, meta.rl, meta.dept].filter(Boolean).join(' \u00b7 '),
     [['Questions', 'v' + meta.version], ['Based on JD', meta.jd || '\u2014'], ['MRF', meta.mrf || '\u2014'], ['Status', meta.status, meta.final ? PDF_C.greenbg : PDF_C.amberbg, meta.final ? PDF_C.green : PDF_C.amber]]);
-  const kos = E.filter(i => i.ko).length, cnt = k => R.filter(i => i.imp === k).length;
+  const kos = E.filter(i => i.ko).length + R.filter(i => i.ko).length, cnt = k => R.filter(i => i.imp === k).length;
   const mins = Math.max(10, Math.round((E.length + R.length * 2 + Pr.length * 0.5) / 5) * 5);
-  let y = pdfStrip(doc, 48, [[E.length, 'eligibility \u00b7 ' + kos + ' knock-outs'], [R.length, 'role fit \u00b7 ' + cnt('M') + ' must \u00b7 ' + cnt('I') + ' important \u00b7 ' + cnt('N') + ' nice'], [Pr.length, 'practical details \u00b7 not scored'], ['~' + mins + ' min', 'screening call by phone']]) + 7;
+  let y = pdfStrip(doc, 48, [[E.length, 'eligibility' + (kos ? ' \u00b7 ' + kos + ' knock-out' + (kos === 1 ? '' : 's') + ' in all' : '')], [R.length, 'role fit \u00b7 ' + cnt('M') + ' must \u00b7 ' + cnt('I') + ' important \u00b7 ' + cnt('N') + ' nice'], [Pr.length, 'practical details \u00b7 not scored'], ['~' + mins + ' min', 'screening call by phone']]) + 7;
   if (E.length) {
     y = pdfHead(doc, y, 'Eligibility', 'Must-have. Red number: a knock-out that is not met makes the candidate not eligible.');
     doc.autoTable(Object.assign({}, PDF_TABLE, { startY: y, head: [['#', 'Question', 'Answer', 'Meets if', 'Source']],
@@ -4266,11 +4266,11 @@ async function pdfQuestions(meta, items) {
     y = doc.lastAutoTable.finalY + 7;
   }
   if (R.length) {
-    y = pdfHead(doc, y, 'Role fit', 'The recruiter rates each answer Meets / Partly / Gap.');
+    y = pdfHead(doc, y, 'Role fit', 'The recruiter rates each answer Meets / Partly / Gap. Red number: a knock-out that is not met makes the candidate not eligible.');
     const body = []; let theme = null;
     R.forEach(i => {
       if ((i.theme || '') !== theme) { theme = i.theme || ''; if (theme) body.push([{ content: theme.toUpperCase(), colSpan: 5, styles: { fillColor: PDF_C.band, textColor: PDF_C.navy, fontStyle: 'bold', fontSize: 6.8 } }]); }
-      body.push([{ content: i.id, styles: { fontStyle: 'bold', textColor: PDF_C.navy, fillColor: PDF_C.soft } }, i.q, { content: (IMP_LABEL[i.imp] || '').toUpperCase(), styles: { fontStyle: 'bold', fontSize: 6.2, textColor: i.imp === 'M' ? PDF_C.red : i.imp === 'I' ? PDF_C.amber : PDF_C.muted } },
+      body.push([{ content: i.id, styles: { fontStyle: 'bold', textColor: i.ko ? PDF_C.red : PDF_C.navy, fillColor: i.ko ? PDF_C.redbg : PDF_C.soft } }, i.q, { content: (IMP_LABEL[i.imp] || '').toUpperCase(), styles: { fontStyle: 'bold', fontSize: 6.2, textColor: i.imp === 'M' ? PDF_C.red : i.imp === 'I' ? PDF_C.amber : PDF_C.muted } },
         (i.good || i.need || '') + (i.watch ? '\nWatch for: ' + i.watch : ''), { content: i.source || '', styles: { textColor: PDF_C.muted, fontSize: 6.8 } }]);
     });
     doc.autoTable(Object.assign({}, PDF_TABLE, { startY: y, head: [['#', 'Question', 'Importance', 'A good answer mentions', 'Source']], body,
@@ -4314,29 +4314,53 @@ function mountSqEditor(host, items, o) {
   let ed = JSON.parse(JSON.stringify(items || []));
   const sel = (f, val, opts) => `<select data-f="${f}">${opts.map(([v, l]) => `<option value="${v}"${v === val ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const inp = (f, val, ph, cls) => `<input data-f="${f}" value="${esc(val == null ? '' : val)}" placeholder="${ph}"${cls ? ` class="${cls}"` : ''}>`;
-  const fld = (f, val, label, ph, cls) => `<label class="sqe-fl${cls ? ' ' + cls : ''}"><span>${label}</span><input data-f="${f}" value="${esc(val == null ? '' : val)}" placeholder="${ph}"></label>`;
+  const fld = (f, val, label, ph, cls, ai) => `<label class="sqe-fl${cls ? ' ' + cls : ''}"><span>${label}${ai ? ' <i class="sqe-aitag">AI suggested</i>' : ''}</span><input data-f="${f}" value="${esc(val == null ? '' : val)}" placeholder="${ph}"${ai ? ' class="sqe-ai"' : ''}></label>`;
+  const aiOf = (it, f) => !!(it._ai && it._ai[f]);
+  const clean = items => items.map(it => { const c = Object.assign({}, it); delete c._ai; return c; });
   const status = () => {
     const r = sqLintClient(ed), bad = {}; r.issues.forEach(x => { bad[x.i] = x.missing; });
     const c = $('.sqe-ready', host); if (c) { c.textContent = ed.length ? `${r.ready} of ${r.total} questions ready` : ''; c.classList.toggle('ok', !!ed.length && !r.issues.length); }
-    $$('.sqe-row', host).forEach(row => { const m = bad[+row.dataset.i]; row.classList.toggle('sqe-bad', !!m); const t = $('.sqe-miss', row); if (t) t.textContent = m ? 'Needs: ' + m.join(', ') : ''; });
+    $$('.sqe-row', host).forEach(row => { const m = bad[+row.dataset.i]; row.classList.toggle('sqe-bad', !!m); const t = $('.sqe-miss', row); if (t) { t.hidden = !m; $('.sqe-mt', t).textContent = m ? 'Needs: ' + m.join(', ') : ''; } });
+    const all = $('[data-sqe="sugdet"]', host); if (all) { all.hidden = !r.issues.length; all.textContent = 'Suggest details for the incomplete ones (' + r.issues.length + ')'; }
     return r;
   };
+  /* v261: asks the AI for the details of the given questions and fills only the boxes that are still empty; what was typed is never replaced. Nothing is saved here. */
+  const suggestFor = async (idx, btn) => {
+    if (!o.suggestDetails || !idx.length) return;
+    const was = btn.textContent; btn.disabled = true; btn.textContent = 'Suggesting\u2026';
+    try {
+      const r = await o.suggestDetails(idx.map(k => ({ k, sec: ed[k].sec || 'R', type: ed[k].type || 'text', q: ed[k].q || '' })));
+      const empty = x => x === '' || x === null || x === undefined || !String(x).trim();
+      let filled = 0;
+      r.items.forEach(x => {
+        const it = ed[x.k]; if (!it) return; let did = false; it._ai = it._ai || {};
+        if (empty(it.need) && x.need) { it.need = x.need; it._ai.need = true; did = true; }
+        if ((it.type || 'text') === 'text' && empty(it.good) && x.good) { it.good = x.good; it._ai.good = true; did = true; }
+        if (it.type === 'number' && empty(it.min) && empty(it.max)) { if (x.min !== null && x.min !== undefined) { it.min = x.min; it._ai.min = true; did = true; } if (x.max !== null && x.max !== undefined) { it.max = x.max; it._ai.max = true; did = true; } }
+        if (it.type === 'yesno' && did && x.expect) it.expect = x.expect;
+        if (did) { filled++; if (!String(it.source || '').trim()) it.source = x.source ? x.source + ' \u00b7 AI suggestion' : 'AI suggestion'; }
+      });
+      const left = idx.length - filled;
+      toast(`${filled} question${filled === 1 ? '' : 's'} filled in${left ? `; ${left} could not be suggested or already had details` : ''}. They are marked AI suggested: read and edit each, then save.`);
+      draw();
+    } catch (err) { toast(err, true); btn.disabled = false; btn.textContent = was; }
+  };
   const draw = () => {
-    host.innerHTML = `<div class="sqe-tools">${o.draft ? '<button class="btn" data-sqe="draft">Draft from the final JD</button>' : ''}${o.suggest ? '<button class="btn" data-sqe="suggest">Suggest more with AI</button>' : ''}<button class="btn" data-sqe="add">Add question</button>
-      <span class="sub">${ed.length} questions · knock-outs apply to eligibility only</span><b class="sqe-ready" role="status"></b></div>
+    host.innerHTML = `<div class="sqe-tools">${o.draft ? '<button class="btn" data-sqe="draft">Draft from the final JD</button>' : ''}${o.suggest ? '<button class="btn" data-sqe="suggest">Suggest more with AI</button>' : ''}<button class="btn" data-sqe="add">Add question</button>${o.suggestDetails ? '<button class="btn" data-sqe="sugdet" hidden>Suggest details for the incomplete ones</button>' : ''}
+      <span class="sub">${ed.length} questions · a knock-out that is not met makes the candidate not eligible</span><b class="sqe-ready" role="status"></b></div>
       <p class="hint sqe-hint">Each question needs <b>what is required</b> and <b>what a good answer looks like</b> before the set can be shared. A question that only collects a fact (current CTC, expected CTC, earliest joining date) can be set to <b>Practical</b>: it is not rated and needs no details.</p>
       <div class="sqe-list">${ed.map((it, k) => `<div class="sqe-row sqe-${it.sec || 'R'}" data-i="${k}">
         <div class="sqe-l1">${sel('sec', it.sec || 'R', [['E', 'Eligibility'], ['R', 'Role fit'], ['P', 'Practical (not rated)']])}${inp('label', it.label, 'Short label', 'sqe-lab')}${inp('q', it.q, 'Question to ask', 'sqe-q')}
           <span class="sqe-mv"><button class="icon-btn" data-mv="-1" aria-label="Move up">↑</button><button class="icon-btn" data-mv="1" aria-label="Move down">↓</button><button class="icon-btn" data-del aria-label="Remove">×</button></span></div>
-        ${(it.sec || 'R') !== 'P' ? `<div class="sqe-l2">${sel('type', it.type || 'text', [['text', 'Text'], ['number', 'Number'], ['yesno', 'Yes / No']])}${fld('need', it.need, 'What is required', it.type === 'number' ? 'e.g. up to 30 days' : 'e.g. 5+ years in a plant')}
+        ${(it.sec || 'R') !== 'P' ? `<div class="sqe-l2">${sel('type', it.type || 'text', [['text', 'Text'], ['number', 'Number'], ['yesno', 'Yes / No']])}${fld('need', it.need, 'What is required', it.type === 'number' ? 'e.g. up to 30 days' : 'e.g. 5+ years in a plant', '', aiOf(it, 'need'))}
           ${sel('imp', it.imp || 'I', [['M', 'Must'], ['I', 'Important'], ['N', 'Nice to have']])}
-          ${it.sec === 'E' ? `<label class="sqe-ko"><input type="checkbox" data-f="ko"${it.ko ? ' checked' : ''}> Knock-out</label>` : ''}
-          ${it.type === 'number' ? inp('min', it.min, 'Min', 'sqe-n') + inp('max', it.max, 'Max', 'sqe-n') + inp('partly', it.partly, 'Partly up to', 'sqe-n') : ''}
+          <label class="sqe-ko" title="A must-have: if the answer does not meet it, the candidate is not eligible"><input type="checkbox" data-f="ko"${it.ko ? ' checked' : ''}> Knock-out</label>
+          ${it.type === 'number' ? inp('min', it.min, 'Min', 'sqe-n' + (aiOf(it, 'min') ? ' sqe-ai' : '')) + inp('max', it.max, 'Max', 'sqe-n' + (aiOf(it, 'max') ? ' sqe-ai' : '')) + inp('partly', it.partly, 'Partly up to', 'sqe-n') : ''}
           ${it.type === 'yesno' ? sel('expect', it.expect || 'Yes', [['Yes', 'Meets if Yes'], ['No', 'Meets if No']]) : ''}
           ${it.sec === 'R' ? inp('theme', it.theme, 'Theme') : ''}</div>
-        ${(it.type || 'text') === 'text' ? `<div class="sqe-l3">${fld('good', it.good, 'What a good answer looks like', 'e.g. names the equipment and the steps they follow')}</div>` : ''}
+        ${(it.type || 'text') === 'text' ? `<div class="sqe-l3">${fld('good', it.good, 'What a good answer looks like', 'e.g. names the equipment and the steps they follow', '', aiOf(it, 'good'))}</div>` : ''}
         <details class="sqe-more"><summary>${(it.type || 'text') === 'text' ? 'Watch for, source' : 'Good answer, watch for, source'}</summary>${(it.type || 'text') === 'text' ? '' : inp('good', it.good, 'A good answer mentions')}${inp('watch', it.watch, 'Watch for (red flags)')}${inp('source', it.source, 'Source (JD / policy / competency)')}</details>
-        <div class="sqe-miss" aria-live="polite"></div>` : ''}
+        <div class="sqe-miss" aria-live="polite" hidden><span class="sqe-mt"></span>${o.suggestDetails ? '<button type="button" class="btn sm sqe-sug" data-sug>Suggest</button>' : ''}</div>` : ''}
       </div>`).join('') || '<p class="hint">No questions yet. Draft them from the final JD, or add them one by one.</p>'}</div>
       <div class="dv-btns"><button class="btn primary" data-sqe="save">${o.saveLabel || 'Save as new version'}</button></div>`;
     $$('.sqe-row', host).forEach(row => {
@@ -4347,6 +4371,8 @@ function mountSqEditor(host, items, o) {
           let v = el.type === 'checkbox' ? el.checked : el.value;
           if (['min', 'max', 'partly'].includes(f)) v = v === '' ? null : Number(v);
           ed[k][f] = v;
+          if (f === 'sec' && v === 'P') ed[k].ko = false;
+          if (ed[k]._ai && ed[k]._ai[f]) { delete ed[k]._ai[f]; el.classList.remove('sqe-ai'); const tg = el.closest('label') && $('.sqe-aitag', el.closest('label')); if (tg) tg.remove(); }
           if ((f === 'sec' || f === 'type') && el.tagName === 'SELECT') draw(); else status();
         };
       });
@@ -4354,7 +4380,9 @@ function mountSqEditor(host, items, o) {
       const del = row.querySelector('[data-del]'); if (del) del.onclick = () => { ed.splice(k, 1); draw(); };
     });
     status();
+    $$('.sqe-row [data-sug]', host).forEach(b => b.onclick = () => suggestFor([+b.closest('.sqe-row').dataset.i], b));
     const t = s => host.querySelector(`[data-sqe="${s}"]`);
+    if (t('sugdet')) t('sugdet').onclick = e => suggestFor(sqLintClient(ed).issues.map(x => x.i), e.target);
     t('add').onclick = () => { ed.push({ sec: 'R', type: 'text', imp: 'I', q: '', label: '' }); draw(); const qs = $$('.sqe-q', host); if (qs.length) qs[qs.length - 1].focus(); };
     if (t('suggest')) t('suggest').onclick = async e => {
       e.target.disabled = true;
@@ -4372,7 +4400,7 @@ function mountSqEditor(host, items, o) {
     t('save').onclick = async e => {
       const empty = ed.filter(i => !String(i.q || '').trim()).length;
       if (empty) return toast('Fill in or remove the ' + empty + ' empty question' + (empty > 1 ? 's' : '') + '.', true);
-      e.target.disabled = true; try { await o.onSave(ed); } catch (err) { toast(err, true); e.target.disabled = false; }
+      e.target.disabled = true; try { await o.onSave(clean(ed)); } catch (err) { toast(err, true); e.target.disabled = false; }
     };
   };
   draw();
@@ -9842,7 +9870,7 @@ async function viewPipeline(v) {
     const d = dlg(`<h2 id="pdTitle">Screening questions</h2><p class="hint">Asked by the recruiter at screening; answers are saved with each candidate. ${P.docs.jdFinal ? 'Saving creates a new version to share with the department in <b>JD &amp; questions</b>.' : '<b>The JD is not final yet.</b> Questions are written once the department has validated the JD.'}</p>
       <div id="sqHost"></div><div class="drawer-actions" style="position:static"><button class="btn" data-close>Close</button></div>`, 'wide');
     const seed = (P.qItems && P.qItems.length) ? P.qItems : P.questions.map(q => ({ sec: 'R', q, type: 'text', imp: 'I' }));
-    mountSqEditor($('#sqHost', d), seed, { draft: P.docs.jdFinal ? () => api('apiSqDraft', f.line) : null, suggest: P.docs.jdFinal && aiFeatureOn('sqgen') ? cur => api('apiAiSuggestQuestions', f.line, cur) : null,
+    mountSqEditor($('#sqHost', d), seed, { draft: P.docs.jdFinal ? () => api('apiSqDraft', f.line) : null, suggest: P.docs.jdFinal && aiFeatureOn('sqgen') ? cur => api('apiAiSuggestQuestions', f.line, cur) : null, suggestDetails: P.docs.jdFinal && aiFeatureOn('sqgen') ? qs => api('apiAiSuggestDetails', f.line, qs) : null,
       onSave: async items => { const r = await api('apiSaveScreeningQuestions', f.line, items); P.questions = r.questions; P.qItems = r.items; P.line.SQ_Confirmed_Date = r.confirmed; P.docs = r.state; refreshLine(f.line); d.close(); toast('Questions saved as a new version. Share them in JD & questions.'); renderBoard(); } });
   };
   const postsDialog = () => {
