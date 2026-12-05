@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v259** (`BUILD_ID` 259, 2 Dec 2026) |
+| **Describes app version** | **v260** (`BUILD_ID` 260, 5 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -1421,6 +1421,15 @@ Context: Timely closure alone showed "N of M worked on" and the position reconci
 ## 14. Changelog
 
 All times IST. Every version was published to the same fixed deployment URL. *(inferred)* marks contents reconstructed from session notes rather than an explicit release note. Schema numbers are given where recorded. Entries that were headed "Unreleased" before v100 are part of deployment version 99 or earlier. Entries from v100 on carry their release number. The entries dated 7 and 8 Nov 2026 that follow (plan editor, joining date correction, voice screening releases, candidate history) were merged one by one without a new release number and went live together as **v159** (`BUILD_ID` 159, PR #98); their own dates are the dates they were merged.
+
+### 2026-12-05
+
+**v260 — Completing the screening questions from the "not ready" warning** (no schema change; `App.html`, `Styles.html`, `Pipeline.gs`, `Config.gs`). The sharing rule of v248 is unchanged: a text question needs "what is required" and "what a good answer looks like", a number a minimum or maximum, a yes/no "what is required"; Practical questions are never checked; the Head of HR can still share with a recorded reason. What was missing was a way to act on the warning. A question set typed in as plain Role-fit questions (based at the plant, notice period, current CTC, expected CTC, earliest joining date, ...) showed "0 of 10 questions ready" and the same two phrases ten times, while the editor was a collapsed section further down, called the boxes something else ("Needed / meets if") and kept the good-answer box inside a second collapsed section.
+- **Warning to editor.** The warning box now says it once ("All 10 need: what is required, what a good answer looks like", or the short list when the questions miss different things) and has a **Complete the questions** button that opens the Edit section (which is also open by default whenever the set is not ready), scrolls to the first incomplete question and puts the cursor in its first empty box. In the list of the current draft, every incomplete question has an **Add details** link that does the same for that question.
+- **The editor uses the warning's words.** Each question shows **What is required** and, for text questions, **What a good answer looks like**, both visible; Watch for and Source stay in the collapsed part (the good-answer box moves there for number and yes/no questions). The section choice reads "Practical (not rated)" and a hint says a question that only collects a fact can be set to Practical.
+- **Live readiness.** A counter above the questions ("7 of 10 questions ready") and a red edge with "Needs: ..." on each incomplete question update as you type (`sqLintClient`, the same rule as `sqLint_`, checked equal on 13 cases). Saving a new version redraws the page, so the share form shows the new version's readiness.
+- **Shorter message from the server.** When every incomplete question misses the same things, `sqLintText_` says it once; the share error ends with "Open Edit the questions to complete them." The Pipeline's question dialog uses the same editor and gets the same labels and counter.
+- Tested: 6 server checks (the message in four shapes, the client rule equal to the server rule, the pointer in the error) and 39 browser checks at 1280 and 390 px (labels and boxes visible, live counter and marks, Practical and number rules, the first-missing and by-number focus, the list links, save sending the typed details); the v257 to v259 suites still pass.
 
 ### 2026-12-02
 
