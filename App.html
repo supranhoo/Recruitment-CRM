@@ -6163,10 +6163,10 @@ function dsChip(day) {
   if (!day || !day.status) return '<span class="att-off">\u2014</span>';
   return `<span class="ds-chip ds-${esc(day.colour || 'grey')}">${esc(day.status)}</span>${day.override ? `<span class="sub ds-by">Set by recruiter${day.since ? ' \u00b7 since ' + fmtDate(day.since) : ''}${day.note ? ': ' + esc(day.note) : ''}</span><span class="sub">Automatic: ${esc(day.auto)}</span>` : ''}`;
 }
-/* v221: the three dates of a position, labelled: MRF received, MRF approved, assigned to the recruiter. */
+/* v221, v263: the dates of a position, labelled: MRF received, MRF approved, assigned to the recruiter, expected joining. */
 function posDates(g) {
   const d = v => v ? esc(fmtDate(v)) : '\u2014';
-  return `<span class="pos-dates"><span title="MRF received">Received <b>${d(g.mrfDate)}</b></span><span title="MRF approved${g.approvedAssumed ? ' (not confirmed: copied from the received date)' : ''}">Approved <b>${d(g.approvedOn)}</b>${g.approvedAssumed && g.approvedOn ? ' <i>(assumed)</i>' : ''}</span><span title="Assigned to the recruiter">Assigned <b>${d(g.assignedOn)}</b></span></span>`;
+  return `<span class="pos-dates"><span title="MRF received">Received <b>${d(g.mrfDate)}</b></span><span title="MRF approved${g.approvedAssumed ? ' (not confirmed: copied from the received date)' : ''}">Approved <b>${d(g.approvedOn)}</b>${g.approvedAssumed && g.approvedOn ? ' <i>(assumed)</i>' : ''}</span><span title="Assigned to the recruiter">Assigned <b>${d(g.assignedOn)}</b></span><span title="Expected joining date of the position, from the offer">Expected joining <b>${d(g.edoj)}</b></span></span>`;
 }
 function dayPositionsHtml(rows, ctx) {
   ctx = ctx || {};

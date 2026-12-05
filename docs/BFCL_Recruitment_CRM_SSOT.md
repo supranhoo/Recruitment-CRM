@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v262** (`BUILD_ID` 262, 5 Dec 2026) |
+| **Describes app version** | **v263** (`BUILD_ID` 263, 5 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -1421,6 +1421,10 @@ Context: Timely closure alone showed "N of M worked on" and the position reconci
 ## 14. Changelog
 
 All times IST. Every version was published to the same fixed deployment URL. *(inferred)* marks contents reconstructed from session notes rather than an explicit release note. Schema numbers are given where recorded. Entries that were headed "Unreleased" before v100 are part of deployment version 99 or earlier. Entries from v100 on carry their release number. The entries dated 7 and 8 Nov 2026 that follow (plan editor, joining date correction, voice screening releases, candidate history) were merged one by one without a new release number and went live together as **v159** (`BUILD_ID` 159, PR #98); their own dates are the dates they were merged.
+
+### 2026-12-05
+
+**v263 — Expected joining date in "CVs by position"** (no schema change; `DayReview.gs`, `App.html`, `Config.gs`). In the Daily review, the line under each position in the "CVs by position" table (added in v221: MRF received, MRF approved, assigned to the recruiter) now ends with **Expected joining**, the position's `EDOJ` (the expected joining date entered with the offer); a dash when none is recorded. Each position row carries `edoj`; a day saved before this release (a cached snapshot without it) is worked out again; and `EDOJ` is now one of the position fields whose change clears the cached day snapshots, so an edited expected date shows at once on past days too. Tested on the synthetic workbook (10 server checks: the field on every row and equal to the position, with and without a date, the snapshot rules, the recruiter's own view) and 8 browser checks at 1280 and 390 px.
 
 ### 2026-12-05
 
