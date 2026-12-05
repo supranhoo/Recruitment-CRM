@@ -8853,7 +8853,7 @@ function ctcCalc(el, R, v) {
       ${ctcHikeHtml(H, r, askRes(), perN())}
       <section class="panel ctc-brk"><div class="dp-h"><h2>Salary structure${f.name ? ' · ' + esc(f.name) : ''}</h2>
         <span class="hint">${[f.designation, f.grade].filter(Boolean).map(esc).join(' · ')}</span>
-        <label class="hint"><input type="checkbox" id="ccNil" ${showNil ? 'checked' : ''}> Show nil items</label><button class="btn sm" id="ccCsv">Download CSV</button></div>
+        <label class="hint"><input type="checkbox" id="ccNil" ${showNil ? 'checked' : ''}> Show nil items</label><button class="btn sm" id="ccCsv">Download CSV</button><button class="btn sm" id="ccRef" ${blocked || pvOn ? 'disabled' : ''} ${pvOn ? 'title="Preview only"' : 'title="A one-page PDF for reference: no watermark, not saved and not linked to anyone"'}>Download for reference</button></div>
         <div class="table-wrap"><table class="ctc-table"><thead><tr><th>Component</th><th class="num">Monthly</th><th class="num">Yearly</th></tr></thead>
           ${block('earning', 'Gross salary', T.gross)}${block('deduction', 'Total deductions', T.deductions)}
           <tbody><tr class="grand"><td>Net in-hand</td><td class="num">${inr(T.net)}</td><td class="num">${inr(T.net * 12)}</td></tr></tbody>
@@ -8867,6 +8867,7 @@ function ctcCalc(el, R, v) {
       ${f.rerunOf ? ctcDiffHtml(f.rerunOf.result, r, secs) : ''}`;
     if ($('#ccUseAsk')) $('#ccUseAsk').onclick = () => { f.by = 'amount'; f.basis = H.askBasis; f.target = String(Math.round(mon(H.ask))); ctcCalc(el, R, v); };
     $('#ccNil').onchange = e => { S.ctcNil = e.target.checked; draw(r); };
+    $('#ccRef').onclick = e => ctcReferenceDownload({ name: f.name, designation: f.designation, grade: f.grade, version: R.active.id, result: r, inputs: { codes: f.codes } }, R, e.target);
     $('#ccCsv').onclick = () => {
       const head = ['Section', 'Component', 'Monthly', 'Yearly'];
       const out = [['Details', 'Name', f.name, ''], ['Details', 'Designation', f.designation, ''], ['Details', 'Grade', f.grade, ''], ['Details', 'Target (' + basisLabel(r.basis) + ')', r.target, r.target * 12], ['Details', 'Rules version', R.active.id, '']];
@@ -9125,6 +9126,7 @@ async function ctcOpen(id, R, v) {
       ${(c.status === 'Pending approval' ? (ctcCan('ctc_approve') || mine) : c.status === 'Draft' ? ctcCan('ctc_issue') : c.status !== 'Discarded') ? `<button class="btn primary" id="coLetter">${c.status === 'Pending approval' && ctcCan('ctc_approve') ? 'Review and approve…' : 'Letter…'}</button>` : ''}
       ${c.letter ? `<a class="btn" href="${esc(c.letter)}" target="_blank" rel="noopener">Open issued PDF</a>` : ''}
       ${c.status === 'Draft' && mine ? '<button class="btn" id="coEdit">Edit in calculator</button>' : ''}
+      ${c.status !== 'Discarded' ? '<button class="btn" id="coRef" title="A one-page PDF for reference: no watermark, not saved and not linked to anyone">Download for reference</button>' : ''}
       ${c.status !== 'Draft' && c.status !== 'Discarded' ? `<button class="btn" id="coRerun">Re-run on current rules</button>` : ''}
       ${c.status === 'Draft' && mine ? '<button class="btn" id="coDiscard">Discard draft</button>' : ''}</div>`;
   const load = rerun => {
@@ -9141,6 +9143,7 @@ async function ctcOpen(id, R, v) {
   if ($('#coLetter')) $('#coLetter').onclick = () => { closeDrawer(); ctcLetter(c, R, () => { S.ctcList = null; }); };
   if ($('#coEdit')) $('#coEdit').onclick = () => load(false);
   if ($('#coRerun')) $('#coRerun').onclick = () => load(true);
+  if ($('#coRef')) $('#coRef').onclick = e => ctcReferenceDownload(c, R, e.target);
   if ($('#coDiscard')) twoStep($('#coDiscard'), 'Click again to discard', async () => {
     try { await api('apiCtcDiscard', c.id); toast(`${c.id} discarded.`); S.ctcList = null; closeDrawer(); viewCtc(v); } catch (e) { toast(e, true); }
   });
@@ -9188,7 +9191,7 @@ function ctcLetterHtml(c, cfg, lang, draft) {
   return `<div class="ctl${draft ? ' draft' : ''}">
     ${draft ? `<div class="ctl-wm">DRAFT</div>` : ''}
     <header><img src="data:image/jpeg;base64,${JDM_LOGO}" alt=""><div class="co"><b>${esc(lt.company)}</b>${lt.subheading ? `<span>${esc(lt.subheading)}</span>` : ''}</div>
-      <dl><dt>${L('ref')}</dt><dd>${esc(c.id)}</dd><dt>${L('date')}</dt><dd>${esc(day)}</dd></dl></header>
+      <dl>${c.reference ? '' : `<dt>${L('ref')}</dt><dd>${esc(c.id)}</dd>`}<dt>${L('date')}</dt><dd>${esc(day)}</dd></dl></header>
     <h1>${L('heading')}</h1>
     <div class="det">${det.map(x => `<div><span>${L(x[0])}</span><b>${x[1] ? esc(x[1]) : '<i class="line"></i>'}</b></div>`).join('')}</div>
     <table><thead><tr><th>${L('component')}</th><th class="n">${L('monthly')} (₹)</th><th class="n">${L('yearly')} (₹)</th></tr></thead><tbody>
@@ -9200,9 +9203,9 @@ function ctcLetterHtml(c, cfg, lang, draft) {
       <tr class="gt"><td>${L('total')}</td><td class="n">${inr(T.totalCtc)}</td><td class="n">${inr(T.totalCtc * 12)}</td></tr></tbody></table>
     <p class="words"><span>${L('words')}</span> Rupees ${ctcWords(T.totalCtc * 12)} only ${L('perYear')}</p>
     ${notes.length ? `<h2>${L('terms')}</h2><ol>${notes.map(n => `<li>${note(n)}</li>`).join('')}</ol>` : ''}
-    <div class="sign"><div><i class="line"></i><span>${acc}</span><span class="d">${L('dateSign')}:</span></div>
-      <div><i class="line"></i><span>${L('for')} ${esc(lt.company)}</span><span>${esc(lt.signatory)}</span></div></div>
-    <footer>${esc(c.id)} · Rules ${esc(c.version)} · Prepared by ${esc(String(c.by).split('@')[0])}${c.decidedBy ? ' · approved by ' + esc(String(c.decidedBy).split('@')[0]) : c.issuedBy && c.issuedBy !== c.by ? ' · issued by ' + esc(String(c.issuedBy).split('@')[0]) : ''}${c.issuedAt ? ' · issued ' + esc(c.issuedAt) : ''}</footer>
+    ${c.reference ? '' : `<div class="sign"><div><i class="line"></i><span>${acc}</span><span class="d">${L('dateSign')}:</span></div>
+      <div><i class="line"></i><span>${L('for')} ${esc(lt.company)}</span><span>${esc(lt.signatory)}</span></div></div>`}
+    ${c.reference ? `<footer>Reference calculation on rules ${esc(c.version)}, not an offer letter.</footer>` : `<footer>${esc(c.id)} · Rules ${esc(c.version)} · Prepared by ${esc(String(c.by).split('@')[0])}${c.decidedBy ? ' · approved by ' + esc(String(c.decidedBy).split('@')[0]) : c.issuedBy && c.issuedBy !== c.by ? ' · issued by ' + esc(String(c.issuedBy).split('@')[0]) : ''}${c.issuedAt ? ' · issued ' + esc(c.issuedAt) : ''}</footer>`}
   </div>`;
 }
 let ctcFontReady = null;
@@ -9224,16 +9227,26 @@ async function ctcCanvas(html) {
   try { await document.fonts.ready; return await window.html2canvas(host.firstElementChild, { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true }); }
   finally { host.remove(); }
 }
+/* v264: one A4 page. The letter picture is scaled down (never up) so that its whole height fits the page, centred; it is no longer cut across a second page. */
 async function ctcPdf(canvas) {
   const JsPDF = await pdfLib(); const doc = new JsPDF({ unit: 'mm', format: 'a4' });
-  const pw = 210, ph = 297, pxPerPage = Math.floor(canvas.width * ph / pw);
-  for (let y = 0, p = 0; y < canvas.height; y += pxPerPage, p++) {
-    const h = Math.min(pxPerPage, canvas.height - y), c = document.createElement('canvas'); c.width = canvas.width; c.height = h;
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, h); g.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
-    if (p) doc.addPage();
-    doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, pw, h * pw / canvas.width);
-  }
+  const pw = 210, ph = 297, h = canvas.height * pw / canvas.width, k = h > ph ? ph / h : 1, w = pw * k;
+  doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (pw - w) / 2, 0, w, h * k);
   return doc;
+}
+/* v264: a reference copy of a calculation. Nothing is saved, nothing is sent to the server and nothing is logged: the figures on the page are drawn into a PDF in the browser.
+   It has no reference number, no preparer or approver, no signature block and no watermark; one plain line says what it is. */
+async function ctcReferenceDownload(c, R, btn) {
+  const ok = await askConfirm('This download is a reference copy. It is not saved, not issued, and not linked to you, a candidate or a position; the app keeps no record that it was made. It has no reference number or signature and is not an offer letter. Download it?', { title: 'Download for reference', ok: 'Download' });
+  if (!ok) return;
+  const was = btn ? btn.textContent : ''; if (btn) busy(btn, true, 'Preparing\u2026');
+  try {
+    const conf = c.version === R.active.id ? R.active.config : await ctcVersionConfig(c.version, R);
+    const ref = { reference: true, id: '', name: c.name || '', designation: c.designation || '', grade: c.grade || '', version: c.version, result: c.result, inputs: { codes: ((c.inputs || {}).codes) || {} }, by: '', issuedBy: '', issuedAt: '', decidedBy: '' };
+    const cv = await ctcCanvas(ctcLetterHtml(ref, conf, 'en', false));
+    (await ctcPdf(cv)).save('ctc-salary-structure-' + today() + '.pdf');
+  } catch (e) { toast(e, true); }
+  finally { if (btn) busy(btn, false, was); }
 }
 function ctcFileName(c, ext) { return `${c.id}-${(c.name || 'salary-structure').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase()}.${ext}`; }
 function ctcLetter(c, R, onIssued) {
