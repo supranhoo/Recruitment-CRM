@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v263** (`BUILD_ID` 263, 5 Dec 2026) |
+| **Describes app version** | **v264** (`BUILD_ID` 264, 5 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -1421,6 +1421,15 @@ Context: Timely closure alone showed "N of M worked on" and the position reconci
 ## 14. Changelog
 
 All times IST. Every version was published to the same fixed deployment URL. *(inferred)* marks contents reconstructed from session notes rather than an explicit release note. Schema numbers are given where recorded. Entries that were headed "Unreleased" before v100 are part of deployment version 99 or earlier. Entries from v100 on carry their release number. The entries dated 7 and 8 Nov 2026 that follow (plan editor, joining date correction, voice screening releases, candidate history) were merged one by one without a new release number and went live together as **v159** (`BUILD_ID` 159, PR #98); their own dates are the dates they were merged.
+
+### 2026-12-05
+
+**v264 — CTC calculator: "Download for reference", and every CTC PDF on one A4 page** (no schema change, no server change; `App.html`, `Config.gs`). Until now the only download of a salary structure was the letter, which needs the right to issue letters, saves the calculation, carries a reference number, "Prepared by", a signature block and a DRAFT watermark until issued, and could be downloaded only once issued. A recruiter who only wants the figures as a reference could take only the CSV.
+- **Download for reference.** A button beside "Download CSV" above the salary structure in the Calculator (available to everyone who can use the calculator, including people without letter rights; disabled while the result is unsettled or blocked and in role preview), and in the panel of a saved calculation of any status except Discarded. A confirmation first says: "This download is a reference copy. It is not saved, not issued, and not linked to you, a candidate or a position; the app keeps no record that it was made. It has no reference number or signature and is not an offer letter. Download it?" Cancel does nothing.
+- **The file** (`ctcReferenceDownload`): one A4 PDF named `ctc-salary-structure-<date>.pdf`, English only, built in the browser from the figures already on the page; **no server call, no audit row, no usage count, nothing saved**, so it is associated with no user. It shows the company header with the date only, the Name, Designation and Grade typed in the Calculator (or those of the saved calculation), the full salary structure, the amount in words and the terms, and one plain footer line "Reference calculation on rules CTC-Vx, not an offer letter." It has no watermark, no reference number, no preparer, approver or issuer, no signature block and no link to a candidate or position. A saved calculation made on older rules is drawn on the rules it was made on.
+- **One A4 page for every CTC PDF.** `ctcPdf` used to slice the letter picture over as many pages as it needed; with the seed rules the letter is about 1195 px high in English and 1305 px in English and Hindi against 1123 px for one page, so every letter spilled onto a second page. The picture is now scaled down (never up) to fit one page, centred (about 6% smaller in English, 14% in English and Hindi). This applies to the reference file, to the download of an issued letter and to the PDF kept in Drive when a letter is issued. The on-screen letter is unchanged.
+- Not changed: the letter flow (issue, approval, Drive copy), who may issue letters, the CSV, the rules, the engine and every figure. The terms list is the rules' own text and is printed as it is, including its first-person acceptance sentence.
+- Tested in Chromium with the real letter builder and the seed rules (16 checks: the letter keeps its reference, watermark, signature and preparer; the reference page has none of them and has the footer line; one page for 1195 px, 1305 px, short and exactly-A4 canvases; the confirmation text; confirm downloads one page with a file name free of any reference; cancel downloads nothing; no API call is made) and the v257 to v263 suites.
 
 ### 2026-12-05
 
