@@ -4021,7 +4021,9 @@ function renderDocFlow(body, F, lineId, after) {
   const sqReadyHtml = (type, v) => {
     const r = type === 'SQ' && v.readiness; if (!r) return '';
     if (!r.issues.length) return `<p class="hint">${r.ready} of ${r.total} questions ready.</p>`;
-    return `<div class="note warn-note" style="margin:6px 0"><b>${r.ready} of ${r.total} questions ready.</b> Complete before sharing: ${r.issues.map(i => esc(i.id) + ' (' + esc(i.missing.join(', ')) + ')').join('; ')}.${F.headHr ? `<div class="field"><label for="dvOvr">Share anyway: reason</label><input id="dvOvr" placeholder="Why these can go without the missing details"></div>` : ''}</div>`;
+    const same = r.issues.every(i => i.missing.join(', ') === r.issues[0].missing.join(', '));
+    const what = same ? `${r.issues.length === r.total ? 'All ' + r.total : esc(r.issues.map(i => i.id).join(', '))} need${r.issues.length === 1 && r.total !== 1 ? 's' : ''}: ${esc(r.issues[0].missing.join(', '))}.` : r.issues.map(i => esc(i.id) + ' (' + esc(i.missing.join(', ')) + ')').join('; ') + '.';
+    return `<div class="note warn-note" style="margin:6px 0"><b>${r.ready} of ${r.total} questions ready.</b> Complete before sharing. ${what} <button type="button" class="btn" id="dvComplete" style="margin-left:6px">Complete the questions</button>${F.headHr ? `<div class="field"><label for="dvOvr">Share anyway: reason</label><input id="dvOvr" placeholder="Why these can go without the missing details"></div>` : ''}</div>`;
   };
   const shareForm = (type, v) => { const m = message(type, v); return `<div class="dv-act"><h4>Share v${v.version} with the department</h4>
     <div class="field-grid"><div class="field"><label for="dvWho">Shared with</label><input id="dvWho" value="${esc(F.hod.name ? F.hod.name + ' (HOD)' : '')}" placeholder="e.g. HOD name"></div>
@@ -4049,12 +4051,12 @@ function renderDocFlow(body, F, lineId, after) {
     else if (jd.status === 'Final') jdAct = `<details class="dv-more"><summary>Revise the final JD</summary><p class="hint">A revised JD must be validated again, and the screening questions will need re-confirmation.</p>${jdAdd('Add a revised JD')}</details>`;
     if (!st.jdFinal) sqAct = `<p class="hint">Screening questions are written and shared once the JD is final.</p>`;
     else if (!sq) sqAct = sqEdit([], 'Write the screening questions');
-    else if (sq.status === 'Draft' || sq.status === 'Re-confirm') sqAct = (sq.status === 'Re-confirm' ? `<div class="note warn-note">${esc(sq.note || 'The JD was revised: confirm these questions again.')}</div>` : '') + shareForm('SQ', sq) + `<details class="dv-more"><summary>Edit the questions</summary>${sqEdit(sq.items, 'Edit (saves a new version)')}</details>`;
+    else if (sq.status === 'Draft' || sq.status === 'Re-confirm') sqAct = (sq.status === 'Re-confirm' ? `<div class="note warn-note">${esc(sq.note || 'The JD was revised: confirm these questions again.')}</div>` : '') + shareForm('SQ', sq) + `<details class="dv-more" id="dvEditBox"${sq.readiness && sq.readiness.issues.length ? ' open' : ''}><summary>Edit the questions</summary>${sqEdit(sq.items, 'Edit (saves a new version)')}</details>`;
     else if (sq.status === 'Shared') sqAct = replyForm(sq);
     else if (sq.status === 'Changes requested') sqAct = `<div class="note warn-note">Changes asked for on ${fmtDate(sq.responseOn)}: ${esc(sq.comments)}</div>` + sqEdit(sq.items, 'Revise the questions');
     else if (sq.status === 'Final') sqAct = `<details class="dv-more"><summary>Revise the questions</summary>${sqEdit(sq.items, 'Revise (must be confirmed again)')}</details>`;
   } else if (!st.jdFinal && !sq) sqAct = `<p class="hint">Screening questions are written once the JD is final.</p>`;
-  const card = (v, kind) => v ? `<div class="dv-cur"><div><b>v${v.version}</b> ${badge(v.status)} <span class="sub">${esc(v.source)}</span> ${view(v)}</div>${kind === 'SQ' && v.items ? `<div class="sqv-wrap">${sqListHtml(v.items)}</div>` : ''}</div>` : '';
+  const card = (v, kind) => v ? `<div class="dv-cur"><div><b>v${v.version}</b> ${badge(v.status)} <span class="sub">${esc(v.source)}</span> ${view(v)}</div>${kind === 'SQ' && v.items ? `<div class="sqv-wrap">${sqListHtml(v.items, can && (v.status === 'Draft' || v.status === 'Re-confirm'))}</div>` : ''}</div>` : '';
   body.innerHTML = `
     <p class="hint" style="margin-top:0">${esc(F.line.mrf)} \u00b7 <b>${esc(F.line.position)}</b> \u00b7 ${esc(F.line.dept)}${F.hod.name ? ' \u00b7 HOD ' + esc(F.hod.name) : ''}</p>
     <div class="dv-strip"><div class="${st.jdFinal ? 'ok' : ''}"><span>JD</span><b>${esc(docStepText('JD', st))}</b></div><div class="${st.sqFinal ? 'ok' : ''}"><span>Screening questions</span><b>${esc(docStepText('SQ', st))}</b></div><div class="${st.readyToPost ? 'ok' : ''}"><span>Job posting</span><b>${st.readyToPost ? 'ready to post' : 'after both are final'}</b></div></div>
@@ -4083,7 +4085,10 @@ function renderDocFlow(body, F, lineId, after) {
     const r = new FileReader(); r.onload = async () => { try { await api('apiUploadDoc', 'MRF', lineId, 'JD_File', file.name, mime, String(r.result).split(',')[1]); toast('JD uploaded as a new version'); reload(); } catch (err) { toast(err, true); } }; r.readAsDataURL(file); };
   if ($('#dvType', body)) $('#dvType', body).onclick = () => { $('#dvTypeBox', body).hidden = false; $('#dvText', body).focus(); };
   if ($('#dvTextSave', body)) $('#dvTextSave', body).onclick = e => busy(e.target, async () => { await api('apiDocAddJdText', lineId, $('#dvText', body).value); toast('JD saved as a new version'); reload(); });
-  if ($('#dvSqEd', body)) mountSqEditor($('#dvSqEd', body), edSeed, { draft: () => api('apiSqDraft', lineId), suggest: aiFeatureOn('sqgen') ? cur => api('apiAiSuggestQuestions', lineId, cur) : null, onSave: async items => { await api('apiSaveScreeningQuestions', lineId, items); toast('Questions saved as a new version. Share them with the department.'); reload(); } });
+  const sqEd = $('#dvSqEd', body) ? mountSqEditor($('#dvSqEd', body), edSeed, { draft: () => api('apiSqDraft', lineId), suggest: aiFeatureOn('sqgen') ? cur => api('apiAiSuggestQuestions', lineId, cur) : null, onSave: async items => { await api('apiSaveScreeningQuestions', lineId, items); toast('Questions saved as a new version. Share them with the department.'); reload(); } }) : null;
+  const openFix = id => { const box = $('#dvEditBox', body); if (box) box.open = true; if (sqEd) setTimeout(() => { id ? sqEd.focusItem(id) : sqEd.focusFirstMissing(); }, 30); };
+  if ($('#dvComplete', body)) $('#dvComplete', body).onclick = () => openFix();
+  $$('[data-sqfix]', body).forEach(b => b.onclick = () => openFix(b.dataset.sqfix));
   $$('[data-sqpdf]', body).forEach(b => b.onclick = async () => { const v = byId(b.dataset.sqpdf); b.disabled = true;
     try { const jd = F.jd.find(x => x.status === 'Final') || F.jd[0]; const p = await pdfQuestions({ position: F.line.position, grade: F.line.grade, rl: F.line.rl, dept: F.line.dept, mrf: F.line.mrf, version: v.version, jd: jd ? 'v' + jd.version + (jd.status === 'Final' ? ' (final)' : '') : '', status: v.status === 'Final' ? 'Confirmed ' + fmtDate(v.finalOn) : 'For department confirmation', final: v.status === 'Final' }, v.items); saveBlob(p.blob, p.name); }
     catch (e) { toast(e, true); } b.disabled = false; });
@@ -4290,23 +4295,48 @@ async function pdfQuestions(meta, items) {
   pdfFrame(doc, 'BFCL \u00b7 Screening questions \u00b7 ' + (meta.mrf || meta.jd || '') + ' \u00b7 Confidential');
   return { blob: doc.output('blob'), name: fileSafe('Screening questions - ' + meta.position + ' - v' + meta.version) + '.pdf' };
 }
+/* v260: the readiness rule of a question set, the same as sqLint_ in Pipeline.gs. Returns { total, ready, issues: [{ i: index, id, missing: [...] }] }. */
+function sqLintClient(items) {
+  const has = x => String(x == null ? '' : x).trim() !== '', num = x => x !== '' && x !== null && x !== undefined && !isNaN(Number(x));
+  const issues = [];
+  (items || []).forEach((it, k) => {
+    if (!it || it.sec === 'P') return;
+    const miss = [];
+    if (it.type === 'number') { if (!num(it.min) && !num(it.max)) miss.push('a minimum or maximum'); }
+    else if (it.type === 'yesno') { if (!has(it.need)) miss.push('what is required'); }
+    else { if (!has(it.need)) miss.push('what is required'); if (!has(it.good)) miss.push('what a good answer looks like'); }
+    if (miss.length) issues.push({ i: k, id: String(it.id || ''), missing: miss });
+  });
+  return { total: (items || []).length, ready: (items || []).length - issues.length, issues };
+}
+/** Opens the editor on a question: scrolls to it and puts the cursor in the first box that is still empty. Returns the editor's handle. */
 function mountSqEditor(host, items, o) {
   let ed = JSON.parse(JSON.stringify(items || []));
   const sel = (f, val, opts) => `<select data-f="${f}">${opts.map(([v, l]) => `<option value="${v}"${v === val ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const inp = (f, val, ph, cls) => `<input data-f="${f}" value="${esc(val == null ? '' : val)}" placeholder="${ph}"${cls ? ` class="${cls}"` : ''}>`;
+  const fld = (f, val, label, ph, cls) => `<label class="sqe-fl${cls ? ' ' + cls : ''}"><span>${label}</span><input data-f="${f}" value="${esc(val == null ? '' : val)}" placeholder="${ph}"></label>`;
+  const status = () => {
+    const r = sqLintClient(ed), bad = {}; r.issues.forEach(x => { bad[x.i] = x.missing; });
+    const c = $('.sqe-ready', host); if (c) { c.textContent = ed.length ? `${r.ready} of ${r.total} questions ready` : ''; c.classList.toggle('ok', !!ed.length && !r.issues.length); }
+    $$('.sqe-row', host).forEach(row => { const m = bad[+row.dataset.i]; row.classList.toggle('sqe-bad', !!m); const t = $('.sqe-miss', row); if (t) t.textContent = m ? 'Needs: ' + m.join(', ') : ''; });
+    return r;
+  };
   const draw = () => {
     host.innerHTML = `<div class="sqe-tools">${o.draft ? '<button class="btn" data-sqe="draft">Draft from the final JD</button>' : ''}${o.suggest ? '<button class="btn" data-sqe="suggest">Suggest more with AI</button>' : ''}<button class="btn" data-sqe="add">Add question</button>
-      <span class="sub">${ed.length} questions \u00b7 knock-outs apply to eligibility only</span></div>
+      <span class="sub">${ed.length} questions · knock-outs apply to eligibility only</span><b class="sqe-ready" role="status"></b></div>
+      <p class="hint sqe-hint">Each question needs <b>what is required</b> and <b>what a good answer looks like</b> before the set can be shared. A question that only collects a fact (current CTC, expected CTC, earliest joining date) can be set to <b>Practical</b>: it is not rated and needs no details.</p>
       <div class="sqe-list">${ed.map((it, k) => `<div class="sqe-row sqe-${it.sec || 'R'}" data-i="${k}">
-        <div class="sqe-l1">${sel('sec', it.sec || 'R', [['E', 'Eligibility'], ['R', 'Role fit'], ['P', 'Practical']])}${inp('label', it.label, 'Short label', 'sqe-lab')}${inp('q', it.q, 'Question to ask', 'sqe-q')}
-          <span class="sqe-mv"><button class="icon-btn" data-mv="-1" aria-label="Move up">\u2191</button><button class="icon-btn" data-mv="1" aria-label="Move down">\u2193</button><button class="icon-btn" data-del aria-label="Remove">\u00d7</button></span></div>
-        ${(it.sec || 'R') !== 'P' ? `<div class="sqe-l2">${sel('type', it.type || 'text', [['text', 'Text'], ['number', 'Number'], ['yesno', 'Yes / No']])}${inp('need', it.need, 'Needed / meets if', 'sqe-need')}
+        <div class="sqe-l1">${sel('sec', it.sec || 'R', [['E', 'Eligibility'], ['R', 'Role fit'], ['P', 'Practical (not rated)']])}${inp('label', it.label, 'Short label', 'sqe-lab')}${inp('q', it.q, 'Question to ask', 'sqe-q')}
+          <span class="sqe-mv"><button class="icon-btn" data-mv="-1" aria-label="Move up">↑</button><button class="icon-btn" data-mv="1" aria-label="Move down">↓</button><button class="icon-btn" data-del aria-label="Remove">×</button></span></div>
+        ${(it.sec || 'R') !== 'P' ? `<div class="sqe-l2">${sel('type', it.type || 'text', [['text', 'Text'], ['number', 'Number'], ['yesno', 'Yes / No']])}${fld('need', it.need, 'What is required', it.type === 'number' ? 'e.g. up to 30 days' : 'e.g. 5+ years in a plant')}
           ${sel('imp', it.imp || 'I', [['M', 'Must'], ['I', 'Important'], ['N', 'Nice to have']])}
           ${it.sec === 'E' ? `<label class="sqe-ko"><input type="checkbox" data-f="ko"${it.ko ? ' checked' : ''}> Knock-out</label>` : ''}
           ${it.type === 'number' ? inp('min', it.min, 'Min', 'sqe-n') + inp('max', it.max, 'Max', 'sqe-n') + inp('partly', it.partly, 'Partly up to', 'sqe-n') : ''}
           ${it.type === 'yesno' ? sel('expect', it.expect || 'Yes', [['Yes', 'Meets if Yes'], ['No', 'Meets if No']]) : ''}
           ${it.sec === 'R' ? inp('theme', it.theme, 'Theme') : ''}</div>
-        <details class="sqe-more"><summary>Good answer, watch for, source</summary>${inp('good', it.good, 'A good answer mentions')}${inp('watch', it.watch, 'Watch for (red flags)')}${inp('source', it.source, 'Source (JD / policy / competency)')}</details>` : ''}
+        ${(it.type || 'text') === 'text' ? `<div class="sqe-l3">${fld('good', it.good, 'What a good answer looks like', 'e.g. names the equipment and the steps they follow')}</div>` : ''}
+        <details class="sqe-more"><summary>${(it.type || 'text') === 'text' ? 'Watch for, source' : 'Good answer, watch for, source'}</summary>${(it.type || 'text') === 'text' ? '' : inp('good', it.good, 'A good answer mentions')}${inp('watch', it.watch, 'Watch for (red flags)')}${inp('source', it.source, 'Source (JD / policy / competency)')}</details>
+        <div class="sqe-miss" aria-live="polite"></div>` : ''}
       </div>`).join('') || '<p class="hint">No questions yet. Draft them from the final JD, or add them one by one.</p>'}</div>
       <div class="dv-btns"><button class="btn primary" data-sqe="save">${o.saveLabel || 'Save as new version'}</button></div>`;
     $$('.sqe-row', host).forEach(row => {
@@ -4317,12 +4347,13 @@ function mountSqEditor(host, items, o) {
           let v = el.type === 'checkbox' ? el.checked : el.value;
           if (['min', 'max', 'partly'].includes(f)) v = v === '' ? null : Number(v);
           ed[k][f] = v;
-          if ((f === 'sec' || f === 'type') && el.tagName === 'SELECT') draw();
+          if ((f === 'sec' || f === 'type') && el.tagName === 'SELECT') draw(); else status();
         };
       });
       $$('[data-mv]', row).forEach(b => b.onclick = () => { const j = k + Number(b.dataset.mv); if (j < 0 || j >= ed.length) return; [ed[k], ed[j]] = [ed[j], ed[k]]; draw(); });
       const del = row.querySelector('[data-del]'); if (del) del.onclick = () => { ed.splice(k, 1); draw(); };
     });
+    status();
     const t = s => host.querySelector(`[data-sqe="${s}"]`);
     t('add').onclick = () => { ed.push({ sec: 'R', type: 'text', imp: 'I', q: '', label: '' }); draw(); const qs = $$('.sqe-q', host); if (qs.length) qs[qs.length - 1].focus(); };
     if (t('suggest')) t('suggest').onclick = async e => {
@@ -4345,10 +4376,22 @@ function mountSqEditor(host, items, o) {
     };
   };
   draw();
+  const focusRow = k => {
+    const row = $(`.sqe-row[data-i="${k}"]`, host); if (!row) return false;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const empty = ['need', 'good'].map(f => $(`[data-f="${f}"]`, row)).find(el => el && !String(el.value).trim()) || $('[data-f="need"]', row) || $('.sqe-q', row);
+    if (empty) empty.focus({ preventScroll: true });
+    return true;
+  };
+  return {
+    focusFirstMissing: () => { const r = sqLintClient(ed); return r.issues.length ? focusRow(r.issues[0].i) : false; },
+    focusItem: id => { const k = ed.findIndex(x => String(x.id) === String(id)); return k >= 0 ? focusRow(k) : false; }
+  };
 }
-function sqListHtml(items) {
+function sqListHtml(items, withFix) {
+  const bad = {}; if (withFix) sqLintClient(items).issues.forEach(x => { bad[x.id] = x.missing; });
   const g = { E: [], R: [], P: [] }; (items || []).forEach(i => (g[i.sec] || g.R).push(i));
-  return ['E', 'R', 'P'].filter(s => g[s].length).map(s => `<div class="sqv-sec"><b>${SQ_SEC_LABEL[s]}</b> <span class="sub">${g[s].length}</span></div><ol class="sqv">${g[s].map(i => `<li><span class="sqv-id${i.ko ? ' ko' : ''}">${esc(i.id)}</span>${esc(i.label || i.q)}${i.ko ? '<span class="tag-ko">knock-out</span>' : ''}${i.imp === 'M' && !i.ko ? '<span class="tag-must">must</span>' : ''}${i.need ? `<span class="sub"> \u00b7 ${esc(i.need).slice(0, 90)}</span>` : ''}</li>`).join('')}</ol>`).join('');
+  return ['E', 'R', 'P'].filter(s => g[s].length).map(s => `<div class="sqv-sec"><b>${SQ_SEC_LABEL[s]}</b> <span class="sub">${g[s].length}</span></div><ol class="sqv">${g[s].map(i => `<li><span class="sqv-id${i.ko ? ' ko' : ''}">${esc(i.id)}</span>${esc(i.label || i.q)}${i.ko ? '<span class="tag-ko">knock-out</span>' : ''}${i.imp === 'M' && !i.ko ? '<span class="tag-must">must</span>' : ''}${i.need ? `<span class="sub"> \u00b7 ${esc(i.need).slice(0, 90)}</span>` : ''}${bad[i.id] ? ` <button type="button" class="linkbtn" data-sqfix="${esc(i.id)}" title="Needs: ${esc(bad[i.id].join(', '))}">Add details</button>` : ''}</li>`).join('')}</ol>`).join('');
 }
 function scrFitHtml(res, pct) {
   return `<span class="fit-chip fit-${fitClass(res.band)}">${esc(bandText(res.band))}</span><span class="scr-cnt"><b>${res.met}</b> of ${res.total} met \u00b7 <b>${res.partly}</b> partly \u00b7 <b>${res.gaps}</b> gaps${res.koTotal ? ` \u00b7 knock-outs <b>${res.koMet}/${res.koTotal}</b>` : ''}${pct !== false && res.rated ? ` \u00b7 ${res.pct}%` : ''}</span>

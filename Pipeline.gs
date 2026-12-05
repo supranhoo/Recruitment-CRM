@@ -1233,7 +1233,7 @@ function apiDocShare(docId, d) {
     const lint = sqLint_(sqParse_(String(r.Content || '[]')));
     if (lint.issues.length) {
       const reason = String(d.overrideReason || '').trim();
-      if (!reason || !isHeadHr_(u)) throw new Error(lint.ready + ' of ' + lint.total + ' questions are ready. Complete: ' + sqLintText_(lint) + '.' + (isHeadHr_(u) ? ' To share anyway, enter a reason.' : ' The Head of HR can share with a recorded reason.'));
+      if (!reason || !isHeadHr_(u)) throw new Error(lint.ready + ' of ' + lint.total + ' questions are ready. ' + sqLintText_(lint) + '. Open Edit the questions to complete them.' + (isHeadHr_(u) ? ' To share anyway, enter a reason.' : ' The Head of HR can share with a recorded reason.'));
       patch.Note = clean_('Shared with ' + lint.issues.length + ' incomplete question(s); reason: ' + reason + ' (' + u.email + ')').slice(0, 500);
     }
   }
@@ -1314,7 +1314,12 @@ function sqLint_(items) {
   return { total: total, ready: total - issues.length, issues: issues };
 }
 function sqLintText_(l) {
-  return l.issues.slice(0, 6).map(function (i) { return i.id + ' (' + i.missing.join(', ') + ')'; }).join('; ') + (l.issues.length > 6 ? ' and ' + (l.issues.length - 6) + ' more' : '');
+  const iss = l.issues, first = iss.length ? iss[0].missing.join(', ') : '';
+  // v260: when every incomplete question misses the same things, say so once instead of repeating it for each question
+  if (iss.length > 1 && iss.every(function (i) { return i.missing.join(', ') === first; })) {
+    return (iss.length > 6 ? iss.slice(0, 3).map(function (i) { return i.id; }).join(', ') + ' and ' + (iss.length - 3) + ' more' : iss.map(function (i) { return i.id; }).join(', ')) + ' each need: ' + first;
+  }
+  return iss.slice(0, 6).map(function (i) { return i.id + ' (' + i.missing.join(', ') + ')'; }).join('; ') + (iss.length > 6 ? ' and ' + (iss.length - 6) + ' more' : '');
 }
 function sqTexts_(content) { return sqParse_(content).map(function (i) { return i.q; }); }
 function sqCut_(s, n) { s = String(s || '').trim(); if (s.length <= n) return s; const c = s.slice(0, n), i = c.lastIndexOf(' '); return (i > n * 0.6 ? c.slice(0, i) : c).replace(/[\s,;:.]+$/, '') + '\u2026'; }
