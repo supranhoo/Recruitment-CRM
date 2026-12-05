@@ -275,6 +275,7 @@ function dayData_(date, onlyRecruiter) {
     g.approvedOn = lineById[id] ? ymd_(lineById[id].Approved_On) : '';
     g.approvedAssumed = !!lineById[id] && String(lineById[id].Approved_Date_Check || '') === 'Default';
     g.assignedOn = lineById[id] ? ymd_(lineById[id].Assigned_On) : '';
+    g.edoj = lineById[id] ? ymd_(lineById[id].EDOJ) : '';   // v263: the position's expected joining date, shown with the other dates
     if (g.noActivity && stages.some(function (m) { return g[m]; })) g.noActivity = false;
   }); });
   const out = Object.keys(recs).map(function (k) {
@@ -323,7 +324,7 @@ function apiDaySummaryRun_(date) {
   const past = date < ymd_(new Date());
   let full = past ? daySnapGet_(date) : null;
   if (full && (full.recruiters || []).some(function (r) { return !r.dayStatusList; })) full = null;
-  if (full && (full.recruiters || []).some(function (r) { return (r.byPosition || []).some(function (g) { return g.approvedOn === undefined; }); })) full = null;
+  if (full && (full.recruiters || []).some(function (r) { return (r.byPosition || []).some(function (g) { return g.approvedOn === undefined || g.edoj === undefined; }); })) full = null;
   if (full && (full.recruiters || []).some(function (r) { return r.interviews === undefined; })) full = null;
   if (full && full.rounds227 === undefined) full = null;   // v227: a day saved before further rounds were added to the position rows is worked out again   // v226: a day saved before the interviews were added is worked out again   // v221: a day saved before the three dates were added is worked out again
   if (!full) { full = dayData_(date, ''); if (past) daySnapPut_(date, full); }
@@ -368,7 +369,7 @@ function daySnapTouch_(table, changes, created, rec) {
     if (table === 'Users' || table === 'M_Recruiters' || table === 'Position_Recruiters') return daySnapDropAll_();
     const own = table === T.FUNNEL.name ? 'Entry_Date' : table === 'Daily_Summary' ? 'Summary_Date' : table === T.CAND.name ? 'Created_At' : '';
     const moving = table === T.MRF.name ? ['Offer_Date', 'Actual_DOJ', 'Backout_Date'] : [];
-    const labels = table === T.MRF.name ? ['Recruiter', 'Position', 'Dept', 'Grade', 'Reporting_Level', 'MRF_No', 'Approval_Status', 'BGV_Prev_Org_Date', 'BGV_Required'] : [];
+    const labels = table === T.MRF.name ? ['Recruiter', 'Position', 'Dept', 'Grade', 'Reporting_Level', 'EDOJ', 'MRF_No', 'Approval_Status', 'BGV_Prev_Org_Date', 'BGV_Required'] : [];
     if (!own && !moving.length) return;
     const dates = {};
     const src = created || rec;
