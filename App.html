@@ -4322,31 +4322,57 @@ function mountSqEditor(host, items, o) {
     const c = $('.sqe-ready', host); if (c) { c.textContent = ed.length ? `${r.ready} of ${r.total} questions ready` : ''; c.classList.toggle('ok', !!ed.length && !r.issues.length); }
     $$('.sqe-row', host).forEach(row => { const m = bad[+row.dataset.i]; row.classList.toggle('sqe-bad', !!m); const t = $('.sqe-miss', row); if (t) { t.hidden = !m; $('.sqe-mt', t).textContent = m ? 'Needs: ' + m.join(', ') : ''; } });
     const all = $('[data-sqe="sugdet"]', host); if (all) { all.hidden = !r.issues.length; all.textContent = 'Suggest details for the incomplete ones (' + r.issues.length + ')'; }
+    const every = $('[data-sqe="sugall"]', host); if (every) { const n = ed.filter(i => (i.sec || 'R') !== 'P' && String(i.q || '').trim()).length; every.hidden = !n; every.textContent = 'Suggest for all questions (' + n + ')'; }
     return r;
   };
-  /* v261: asks the AI for the details of the given questions and fills only the boxes that are still empty; what was typed is never replaced. Nothing is saved here. */
-  const suggestFor = async (idx, btn) => {
+  const empty = x => x === '' || x === null || x === undefined || !String(x).trim();
+  /* v262: the boxes of a question that are still empty. extras = also the optional ones (Watch for, Source), for "Suggest for all questions". */
+  const missOf = (it, extras) => {
+    const m = [], type = it.type || 'text';
+    if ((it.sec || 'R') === 'P') return m;
+    if (empty(it.need)) m.push('need');
+    if (type === 'text' && empty(it.good)) m.push('good');
+    if (type === 'number' && empty(it.min) && empty(it.max)) m.push('limit');
+    if (extras) { if (type === 'text' && empty(it.watch)) m.push('watch'); if (empty(it.source)) m.push('source'); }
+    return m;
+  };
+  /* v261, v262: asks the AI for the details of the given questions (in batches of 20) and fills only the boxes that are still empty; what was typed is never replaced. Nothing is saved here. */
+  const suggestFor = async (idx, btn, extras) => {
     if (!o.suggestDetails || !idx.length) return;
-    const was = btn.textContent; btn.disabled = true; btn.textContent = 'Suggesting\u2026';
-    try {
-      const r = await o.suggestDetails(idx.map(k => ({ k, sec: ed[k].sec || 'R', type: ed[k].type || 'text', q: ed[k].q || '' })));
-      const empty = x => x === '' || x === null || x === undefined || !String(x).trim();
-      let filled = 0;
-      r.items.forEach(x => {
+    const was = btn.textContent; btn.disabled = true; let filled = 0, done = 0, err = null;
+    const ask = {};
+    for (let b0 = 0; b0 < idx.length && !err; b0 += 20) {
+      const part = idx.slice(b0, b0 + 20);
+      btn.textContent = idx.length > 20 ? `Suggesting ${b0 + 1} to ${Math.min(b0 + 20, idx.length)} of ${idx.length}\u2026` : 'Suggesting\u2026';
+      try {
+        const r = await o.suggestDetails(part.map(k => { const m = missOf(ed[k], extras); ask[k] = m; return { k, sec: ed[k].sec || 'R', type: ed[k].type || 'text', q: ed[k].q || '', miss: m }; }).filter(x => x.miss.length));
+        filled += applySug(r.items, ask); done += part.length;
+      } catch (e) { err = e; }
+    }
+    const left = idx.length - filled;
+    if (err) toast(`${err && err.message || err}${done ? ` (${filled} filled in before it stopped, ${done} of ${idx.length} questions done)` : ''}`, true);
+    else toast(`${filled} question${filled === 1 ? '' : 's'} filled in${left ? `; ${left} could not be suggested or needed nothing` : ''}. They are marked AI suggested: read and edit each, then save.`);
+    if (filled) draw(); else { btn.disabled = false; btn.textContent = was; }
+  };
+  const applySug = (items, ask) => {
+    let filled = 0;
+    {
+      items.forEach(x => {
         const it = ed[x.k]; if (!it) return; let did = false; it._ai = it._ai || {};
+        const want = ask[x.k] || [];
         if (empty(it.need) && x.need) { it.need = x.need; it._ai.need = true; did = true; }
         if ((it.type || 'text') === 'text' && empty(it.good) && x.good) { it.good = x.good; it._ai.good = true; did = true; }
         if (it.type === 'number' && empty(it.min) && empty(it.max)) { if (x.min !== null && x.min !== undefined) { it.min = x.min; it._ai.min = true; did = true; } if (x.max !== null && x.max !== undefined) { it.max = x.max; it._ai.max = true; did = true; } }
         if (it.type === 'yesno' && did && x.expect) it.expect = x.expect;
-        if (did) { filled++; if (!String(it.source || '').trim()) it.source = x.source ? x.source + ' \u00b7 AI suggestion' : 'AI suggestion'; }
+        if ((it.type || 'text') === 'text' && want.includes('watch') && empty(it.watch) && x.watch) { it.watch = x.watch; it._ai.watch = true; did = true; }
+        if ((did || want.includes('source')) && empty(it.source)) { it.source = x.source ? x.source + ' \u00b7 AI suggestion' : 'AI suggestion'; if (want.includes('source')) { it._ai.source = true; did = true; } }
+        if (did) filled++;
       });
-      const left = idx.length - filled;
-      toast(`${filled} question${filled === 1 ? '' : 's'} filled in${left ? `; ${left} could not be suggested or already had details` : ''}. They are marked AI suggested: read and edit each, then save.`);
-      draw();
-    } catch (err) { toast(err, true); btn.disabled = false; btn.textContent = was; }
+    }
+    return filled;
   };
   const draw = () => {
-    host.innerHTML = `<div class="sqe-tools">${o.draft ? '<button class="btn" data-sqe="draft">Draft from the final JD</button>' : ''}${o.suggest ? '<button class="btn" data-sqe="suggest">Suggest more with AI</button>' : ''}<button class="btn" data-sqe="add">Add question</button>${o.suggestDetails ? '<button class="btn" data-sqe="sugdet" hidden>Suggest details for the incomplete ones</button>' : ''}
+    host.innerHTML = `<div class="sqe-tools">${o.draft ? '<button class="btn" data-sqe="draft">Draft from the final JD</button>' : ''}${o.suggest ? '<button class="btn" data-sqe="suggest">Suggest more with AI</button>' : ''}<button class="btn" data-sqe="add">Add question</button>${o.suggestDetails ? '<button class="btn" data-sqe="sugdet" hidden>Suggest details for the incomplete ones</button><button class="btn" data-sqe="sugall" hidden>Suggest for all questions</button>' : ''}
       <span class="sub">${ed.length} questions · a knock-out that is not met makes the candidate not eligible</span><b class="sqe-ready" role="status"></b></div>
       <p class="hint sqe-hint">Each question needs <b>what is required</b> and <b>what a good answer looks like</b> before the set can be shared. A question that only collects a fact (current CTC, expected CTC, earliest joining date) can be set to <b>Practical</b>: it is not rated and needs no details.</p>
       <div class="sqe-list">${ed.map((it, k) => `<div class="sqe-row sqe-${it.sec || 'R'}" data-i="${k}">
@@ -4359,7 +4385,7 @@ function mountSqEditor(host, items, o) {
           ${it.type === 'yesno' ? sel('expect', it.expect || 'Yes', [['Yes', 'Meets if Yes'], ['No', 'Meets if No']]) : ''}
           ${it.sec === 'R' ? inp('theme', it.theme, 'Theme') : ''}</div>
         ${(it.type || 'text') === 'text' ? `<div class="sqe-l3">${fld('good', it.good, 'What a good answer looks like', 'e.g. names the equipment and the steps they follow', '', aiOf(it, 'good'))}</div>` : ''}
-        <details class="sqe-more"><summary>${(it.type || 'text') === 'text' ? 'Watch for, source' : 'Good answer, watch for, source'}</summary>${(it.type || 'text') === 'text' ? '' : inp('good', it.good, 'A good answer mentions')}${inp('watch', it.watch, 'Watch for (red flags)')}${inp('source', it.source, 'Source (JD / policy / competency)')}</details>
+        <details class="sqe-more"${aiOf(it, 'watch') || aiOf(it, 'source') ? ' open' : ''}><summary>${(it.type || 'text') === 'text' ? 'Watch for, source' : 'Good answer, watch for, source'}${aiOf(it, 'watch') || aiOf(it, 'source') ? ' <i class="sqe-aitag sqe-aitag-w">AI suggested</i>' : ''}</summary>${(it.type || 'text') === 'text' ? '' : inp('good', it.good, 'A good answer mentions')}${inp('watch', it.watch, 'Watch for (red flags)', aiOf(it, 'watch') ? 'sqe-ai' : '')}${inp('source', it.source, 'Source (JD / policy / competency)', aiOf(it, 'source') ? 'sqe-ai' : '')}</details>
         <div class="sqe-miss" aria-live="polite" hidden><span class="sqe-mt"></span>${o.suggestDetails ? '<button type="button" class="btn sm sqe-sug" data-sug>Suggest</button>' : ''}</div>` : ''}
       </div>`).join('') || '<p class="hint">No questions yet. Draft them from the final JD, or add them one by one.</p>'}</div>
       <div class="dv-btns"><button class="btn primary" data-sqe="save">${o.saveLabel || 'Save as new version'}</button></div>`;
@@ -4372,7 +4398,10 @@ function mountSqEditor(host, items, o) {
           if (['min', 'max', 'partly'].includes(f)) v = v === '' ? null : Number(v);
           ed[k][f] = v;
           if (f === 'sec' && v === 'P') ed[k].ko = false;
-          if (ed[k]._ai && ed[k]._ai[f]) { delete ed[k]._ai[f]; el.classList.remove('sqe-ai'); const tg = el.closest('label') && $('.sqe-aitag', el.closest('label')); if (tg) tg.remove(); }
+          if (ed[k]._ai && ed[k]._ai[f]) {
+            delete ed[k]._ai[f]; el.classList.remove('sqe-ai'); const tg = el.closest('label') && $('.sqe-aitag', el.closest('label')); if (tg) tg.remove();
+            if ((f === 'watch' || f === 'source') && !ed[k]._ai.watch && !ed[k]._ai.source) { const w = $('.sqe-aitag-w', row); if (w) w.remove(); }
+          }
           if ((f === 'sec' || f === 'type') && el.tagName === 'SELECT') draw(); else status();
         };
       });
@@ -4380,9 +4409,14 @@ function mountSqEditor(host, items, o) {
       const del = row.querySelector('[data-del]'); if (del) del.onclick = () => { ed.splice(k, 1); draw(); };
     });
     status();
-    $$('.sqe-row [data-sug]', host).forEach(b => b.onclick = () => suggestFor([+b.closest('.sqe-row').dataset.i], b));
+    $$('.sqe-row [data-sug]', host).forEach(b => b.onclick = () => suggestFor([+b.closest('.sqe-row').dataset.i], b, false));
     const t = s => host.querySelector(`[data-sqe="${s}"]`);
-    if (t('sugdet')) t('sugdet').onclick = e => suggestFor(sqLintClient(ed).issues.map(x => x.i), e.target);
+    if (t('sugdet')) t('sugdet').onclick = e => suggestFor(sqLintClient(ed).issues.map(x => x.i), e.target, false);
+    if (t('sugall')) t('sugall').onclick = e => {
+      const idx = ed.map((it, k) => k).filter(k => (ed[k].sec || 'R') !== 'P' && String(ed[k].q || '').trim() && missOf(ed[k], true).length);
+      if (!idx.length) return toast('Every question already has its details, a watch-for line and a source.');
+      suggestFor(idx, e.target, true);
+    };
     t('add').onclick = () => { ed.push({ sec: 'R', type: 'text', imp: 'I', q: '', label: '' }); draw(); const qs = $$('.sqe-q', host); if (qs.length) qs[qs.length - 1].focus(); };
     if (t('suggest')) t('suggest').onclick = async e => {
       e.target.disabled = true;

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v261** (`BUILD_ID` 261, 5 Dec 2026) |
+| **Describes app version** | **v262** (`BUILD_ID` 262, 5 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -1421,6 +1421,15 @@ Context: Timely closure alone showed "N of M worked on" and the position reconci
 ## 14. Changelog
 
 All times IST. Every version was published to the same fixed deployment URL. *(inferred)* marks contents reconstructed from session notes rather than an explicit release note. Schema numbers are given where recorded. Entries that were headed "Unreleased" before v100 are part of deployment version 99 or earlier. Entries from v100 on carry their release number. The entries dated 7 and 8 Nov 2026 that follow (plan editor, joining date correction, voice screening releases, candidate history) were merged one by one without a new release number and went live together as **v159** (`BUILD_ID` 159, PR #98); their own dates are the dates they were merged.
+
+### 2026-12-05
+
+**v262 — "Suggest for all questions" in the question editor** (no schema change; `AiSuggestQ.gs`, `App.html`, `Config.gs`; extends v261). The editor gets a second button next to "Suggest details for the incomplete ones": **Suggest for all questions (n)**, n being the questions that are not Practical. It also covers questions that are already complete, filling only their empty optional boxes, **Watch for** (text questions) and **Source**; typed text is never replaced.
+- **Boxes asked for.** The editor works out the empty boxes of each question and sends them as `miss` (`need`, `good`, `limit`, `watch`, `source`). The incomplete-only button asks for the boxes the readiness rule needs; the new button also asks for Watch for and Source. The prompt says to fill only the listed boxes; the code takes only what was asked for (anything else in the reply is ignored), keeps the readiness rule for the asked-for boxes (need for text and yes/no, good for text, a limit for numbers), cleans and limits Watch for (200 characters), runs it through the banned-topic filter, and drops a question that returned nothing. A page that sends no `miss` (v261) is treated as before. A question with nothing to fill is not sent.
+- **Long sets.** The editor sends the questions in batches of 20, one after the other, with the progress on the button ("Suggesting 21 to 35 of 35"). If a batch fails, what earlier batches filled is kept and the message says how far it got.
+- **Marks.** Suggested Watch for and Source boxes are tinted; their section opens and its title carries the "AI suggested" tag, which goes when the box is edited. Nothing is saved until Save as new version, and the editor markers are not saved.
+- Not changed: the sharing rule, the AI switch, permission and budget, and that the call writes nothing. No live Anthropic call has been verified.
+- Tested with the AI gate stubbed: 17 server checks and 30 browser checks at 1280 and 390 px (one batch for 18 questions, two for 35 with the progress text, typed text kept, a failing second batch, button absent when the switch is off); the v257 to v261 suites still pass.
 
 ### 2026-12-05
 
