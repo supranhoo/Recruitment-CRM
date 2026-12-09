@@ -395,6 +395,7 @@ function findRow_(def, id) {
 
 function insert_(def, obj, user) {
   return withLock_(function () {
+    if (def.name === T.CAND.name) srPrepare_(obj);   // v268: a new candidate gets the next S. No of the manual register
     const t = insertBase_(def);
     const now = new Date();
     obj[def.id] = nextId_(def, t.rows);
