@@ -54,6 +54,54 @@ function pipelineCredits_(h, fast) {
   return out;
 }
 /**
+ * Department feedback and remarks read from the Pipeline (v267), per day, position and recruiter, for days from the switch-over.
+ * Feedback: Yes = a card was confirmed by the department that day; No = a card was rejected while it waited at Shared that day; Pending = shared
+ * CVs still waiting at the end of the day. The strongest wins (Yes, then No, then Pending). Notes: the notes written on the day's card moves and
+ * status changes, each prefixed with the candidate. Returns { 'day|line|recruiter': { day, line, recruiter, mrf, fb, notes: [] } }.
+ */
+function pipelineDeptFeedback_(from, to) {
+  const start = cutover_(), out = {};
+  if (to < start) return out;
+  const lines = {}; readTable_(T.MRF.name).rows.forEach(function (l) { lines[l.Line_ID] = l; });
+  const appRow = {}, removed = {}; readTable_(T.APP.name).rows.forEach(function (a) { appRow[a.App_ID] = a; if (String(a.Status) === 'Removed') removed[a.App_ID] = true; });
+  const who = function (h) { const l = lines[h.Line_ID] || {}; return String(cardCredit_(l, appRow[h.App_ID]) || h.Recruiter || ''); };
+  const slot = function (day, h) {
+    const k = day + '|' + h.Line_ID + '|' + who(h);
+    return out[k] = out[k] || { day: day, line: String(h.Line_ID), recruiter: who(h), mrf: String((lines[h.Line_ID] || {}).MRF_No || ''), fb: '', notes: [] };
+  };
+  const rank = { Yes: 3, No: 2, Pending: 1 };
+  const setFb = function (g, v) { if ((rank[v] || 0) > (rank[g.fb] || 0)) g.fb = v; };
+  const shared = {}, closed = {}, rows = readTableFrom_(T.HIST.name, 'Changed_At', start).rows.filter(function (h) {
+    const d = ymd_(h.Changed_At); return d && d >= start && d <= to && !removed[h.App_ID] && String(h.Changed_By) !== 'migration';
+  }).sort(function (a, b) { return (a.Changed_At instanceof Date ? a.Changed_At.getTime() : 0) - (b.Changed_At instanceof Date ? b.Changed_At.getTime() : 0); });
+  const si = function (x) { return STAGES.indexOf(String(x)); }, ci = STAGES.indexOf('Confirmed'), shi = STAGES.indexOf('Shared');
+  const sys = /^(Reconciled|Moved|Unlinked|Removed)$/, skip = /switch-over check|^Added to pipeline$|^Created from existing candidate record$/i;
+  const ids = {}, noted = [];
+  rows.forEach(function (h) {
+    const d = ymd_(h.Changed_At), app = String(h.App_ID), o = String(h.Outcome || ''), f = si(h.From_Stage), t = si(h.To_Stage);
+    if (sys.test(o)) return;
+    if (f >= 0 && t >= 0 && t < f) { if (t < shi) delete shared[app]; if (t < ci) delete closed[app]; return; }   // a backward move undoes the later facts
+    if (t >= shi && f < shi && shared[app] === undefined) shared[app] = d;
+    if (t >= ci && f < ci && f >= 0 && closed[app] === undefined) { closed[app] = { day: d, how: 'Yes', h: h }; }
+    if (['Rejected', 'On hold', 'Withdrawn'].indexOf(o) >= 0 && closed[app] === undefined && f === t && t >= shi && t < ci) closed[app] = { day: d, how: o === 'Rejected' ? 'No' : 'Closed', h: h };   // turned down while waiting at Shared; a hold or withdrawal only ends the wait
+    const note = String(h.Note || '').trim();
+    if (d >= from && note && !skip.test(note)) { ids[h.Candidate_ID] = true; noted.push({ d: d, h: h, note: note, o: o }); }
+  });
+  Object.keys(closed).forEach(function (app) { const c = closed[app]; if (c.how !== 'Closed' && c.day >= from && c.day <= to) setFb(slot(c.day, c.h), c.how); });
+  const names = candNamesSlim_(Object.keys(ids));
+  noted.forEach(function (n) { const c = names[n.h.Candidate_ID] || {}; slot(n.d, n.h).notes.push((c.Name || n.h.Candidate_ID) + (n.o ? ' (' + n.o + ')' : '') + ': ' + n.note); });
+  // Pending: shared on or before the day, and not yet confirmed or turned down by the end of that day
+  const days = []; for (let d = from; d <= to; d = ymd_(new Date(parseYmd_(d).getTime() + 86400000))) days.push(d);
+  Object.keys(shared).forEach(function (app) {
+    const h = { Line_ID: (appRow[app] || {}).Line_ID, App_ID: app, Recruiter: (appRow[app] || {}).Recruiter };
+    if (!h.Line_ID) return;
+    days.forEach(function (d) { if (shared[app] <= d && !(closed[app] && closed[app].day <= d)) setFb(slot(d, h), 'Pending'); });
+  });
+  Object.keys(out).forEach(function (k) { const g = out[k]; if (!g.fb && !g.notes.length) delete out[k]; });
+  return out;
+}
+
+/**
  * Scorecard events between two dates (inclusive), credited to the position's recruiter (the position's current
  * recruiter, as in the Daily review and the moves list). Cards removed as linked in error (or at the switch-over clean-up) count
  * for nothing. A backward move by the head never counts, and it cancels the earlier credits it undid (even on earlier days).
@@ -205,6 +253,17 @@ function dayData_(date, onlyRecruiter) {
       if (ymd_(l.Actual_DOJ) === date) { r.funnel.Joined++; r.joined.push(brief); }
     });
     backoutEvents_(date, date).forEach(function (e) { const r = get(e.recruiter); if (r) r.backouts++; });
+  }
+
+  if (derived) {   // v267: the department's feedback and the remarks the Pipeline already holds; what a recruiter typed wins
+    const df = pipelineDeptFeedback_(date, date);
+    Object.keys(df).forEach(function (k) {
+      const d = df[k], r = get(d.recruiter); if (!r) return;
+      const l = lineById[d.line] || {};
+      const g = r.byPosition[d.line] = r.byPosition[d.line] || { line: d.line, mrf: d.mrf, position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), remarks: [] };
+      if (d.fb && !(g.feedback && g.feedback.length)) { g.feedback = [d.fb]; g.feedbackFrom = 'pipeline'; }
+      d.notes.forEach(function (n) { g.remarks.push(n); });
+    });
   }
 
   readTableFrom_(T.CAND.name, 'Created_At', date).rows.forEach(function (c) {

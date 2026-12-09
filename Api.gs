@@ -354,12 +354,33 @@ function funnelWithPipeline_(u, filter, from, to, rows) {
       o = { Entry_ID: '', Entry_Date: g.day, Line_ID: g.line, MRF_No: g.mrf, Recruiter: g.recruiter, Remarks: '', FB_From_Dept: '', derived: true, canEdit: false };
       FUNNEL_METRICS.forEach(function (m) { o[m] = 0; });
       STAGES.forEach(function (k) { o[k] = 0; });
-      rows.push(o);
+      rows.push(o); firstOf[k] = o;
     }
     Object.keys(g.counts).forEach(function (m) { o[m] = g.counts[m]; });
     o.People = g.people;
     if (g.docs.length) o.DocRemarks = g.docs;   // the remarks typed when the documents were verified, shown in the Remarks column
   });
+  // v267: the department's feedback and the remarks the Pipeline holds, shown beside (never instead of) what was typed. Pending alone makes a row only for a one-day list (the grid).
+  if (f0 <= upto) {
+    const single = f0 === upto;
+    const df = pipelineDeptFeedback_(f0, upto);
+    Object.keys(df).forEach(function (k) {
+      const d = df[k];
+      if (filter.lineId && d.line !== filter.lineId) return;
+      if (filter.recruiter && String(d.recruiter) !== filter.recruiter) return;
+      if (filter.mine && String(d.recruiter).trim().toLowerCase() !== mineName) return;
+      let o = firstOf[k];
+      if (!o) {
+        if (d.fb === 'Pending' && !d.notes.length && !single) return;
+        o = { Entry_ID: '', Entry_Date: d.day, Line_ID: d.line, MRF_No: d.mrf, Recruiter: d.recruiter, Remarks: '', FB_From_Dept: '', derived: true, canEdit: false };
+        FUNNEL_METRICS.forEach(function (m) { o[m] = 0; });
+        STAGES.forEach(function (x) { o[x] = 0; });
+        rows.push(o); firstOf[k] = o;
+      }
+      if (d.fb) o.DerivedFB = d.fb;
+      if (d.notes.length) o.DerivedRemarks = d.notes;
+    });
+  }
   return rows.sort(function (a, b) { return a.Entry_Date < b.Entry_Date ? 1 : a.Entry_Date > b.Entry_Date ? -1 : (a.derived ? 1 : 0) - (b.derived ? 1 : 0); });
 }
 

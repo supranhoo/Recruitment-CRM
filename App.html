@@ -2228,7 +2228,7 @@ function funnelTableCore(rows, withPosition, cols, staged) {
     ${cols.map(([, l, s]) => `<th class="num stg" title="${esc(l)}" aria-label="${esc(l)}">${esc(s)}</th>`).join('')}<th>Remarks</th><th><span class="sr-only">Edit</span></th></tr></thead><tbody>
     ${rows.map((r, i) => { const p = lineById(r.Line_ID); return `<tr data-entry="${esc(r.Entry_ID)}" style="cursor:default"><td class="nw">${fmtDate(r.Entry_Date)}</td>
       ${withPosition ? `<td class="pos">${esc(p ? p.Position : r.Line_ID)}<span class="sub">${esc(r.MRF_No)}</span></td><td>${esc(r.Recruiter)}</td>` : ''}
-      ${cols.map(([k]) => cell(r, k, i)).join('')}<td class="remarks">${r.derived ? '<span class="sub">Moves in the Pipeline</span>' : esc(r.Remarks)}${(r.DocRemarks || []).map(x => `<span class="sub">Documents verified, ${esc(x.name)}: ${esc(x.remark)}</span>`).join('')}${r.FB_From_Dept ? `<span class="sub">FB: ${esc(r.FB_From_Dept)}</span>` : ''}</td>
+      ${cols.map(([k]) => cell(r, k, i)).join('')}<td class="remarks">${r.derived ? '<span class="sub">Moves in the Pipeline</span>' : esc(r.Remarks)}${(r.DocRemarks || []).map(x => `<span class="sub">Documents verified, ${esc(x.name)}: ${esc(x.remark)}</span>`).join('')}${r.DerivedFB && !r.FB_From_Dept ? `<span class="sub" title="Read from the Pipeline">Dept feedback (Pipeline): ${esc(r.DerivedFB)}</span>` : ''}${(r.DerivedRemarks || []).map(x => `<span class="sub" title="Read from the Pipeline">${esc(x)}</span>`).join('')}${r.FB_From_Dept ? `<span class="sub">FB: ${esc(r.FB_From_Dept)}</span>` : ''}</td>
       <td class="nw">${r.derived ? '<span class="locked" title="Counted from the candidates you moved in the Pipeline">Pipeline</span>' : r.canEdit ? `<button class="btn sm" data-edit="${esc(r.Entry_ID)}">Edit</button>` : `<span class="locked" title="Entries can be changed only on the day they are saved">Locked</span>`}</td></tr>`; }).join('')}
     <tr style="font-weight:600;cursor:default"><td>Total</td>${withPosition ? '<td></td><td></td>' : ''}${cols.map(([k]) => `<td class="num stg">${tot[k]}</td>`).join('')}<td></td><td></td></tr>
     </tbody></table></div>`;
@@ -2267,8 +2267,9 @@ async function dailyGrid(box, onRec, fixed) {
     let rows = [];
     try { rows = await fresh('apiListFunnel', { recruiter: '', from: day, to: day }); } catch (e) { toast(e, true); }
     if (st.date !== day) return;
-    const byLine = {}, pipe = {};
-    rows.forEach(r => { const key = rk(r.Line_ID, r.Recruiter); if (r.Entry_ID && !r.derived && !byLine[key]) byLine[key] = r; if (piped) pk.forEach(k => { if (Number(r[k])) { pipe[key] = pipe[key] || {}; pipe[key][k] = (pipe[key][k] || 0) + Number(r[k]); } }); });
+    const byLine = {}, pipe = {}, der = {};
+    rows.forEach(r => { const key = rk(r.Line_ID, r.Recruiter); if (r.DerivedFB || r.DerivedRemarks) der[key] = r; if (r.Entry_ID && !r.derived && !byLine[key]) byLine[key] = r; if (piped) pk.forEach(k => { if (Number(r[k])) { pipe[key] = pipe[key] || {}; pipe[key][k] = (pipe[key][k] || 0) + Number(r[k]); } }); });
+    const dfb = (p, e) => (e && e.FB_From_Dept) ? '' : String((der[rk(p.Line_ID, p._who)] || {}).DerivedFB || '');   // the Pipeline's feedback, offered only while nothing is typed
     const note = q => { const p = pipe[rk(q.Line_ID, q._who)]; return p ? `<span class="sub">Pipeline today: ${pk.filter(k => p[k]).map(k => `${(METRICS.find(m => m[0] === k) || [])[2]} ${p[k]}`).join(' · ')}</span>` : ''; };
     const body = $('#dgBody', box);
     if (!lines.length) { body.innerHTML = '<div class="empty">No active positions for this recruiter.</div>'; return; }
@@ -2280,13 +2281,13 @@ async function dailyGrid(box, onRec, fixed) {
         const others = p.Split ? dlWhos(p, day).filter(w => w !== p._who && w !== DL_NONE) : [];
         return grp + `<tr data-line="${esc(p.Line_ID)}" data-entry="${esc(e ? e.Entry_ID : '')}"${p.Split ? ` data-split="1" data-who="${esc(p._who)}"` : ''}><td>${esc(p.Position)}<span class="sub">${esc(p.MRF_No || '')} · ${esc(p.Dept || '')}${others.length ? ' · shared with ' + esc(others.join(', ')) : ''}</span>${note(p)}</td>
           ${cols.map(([k, l]) => `<td class="num"><input type="number" min="0" step="1" data-k="${k}" aria-label="${esc(l)} for ${esc(p.Position)}" value="${esc(e && Number(e[k]) ? e[k] : '')}" placeholder="0"${ro}></td>`).join('')}
-          <td><select data-k="FB_From_Dept" aria-label="Feedback from dept"${ro}>${opts(['Yes', 'No', 'Pending'], e ? e.FB_From_Dept : '')}</select></td>
-          <td><input data-k="Remarks" value="${esc(e ? e.Remarks || '' : '')}" placeholder="Remarks"${ro}></td>
+          <td><select data-k="FB_From_Dept" aria-label="Feedback from dept"${ro}${dfb(p, e) ? ` data-der="${esc(dfb(p, e))}"` : ''}>${opts(['Yes', 'No', 'Pending'], e && e.FB_From_Dept ? e.FB_From_Dept : dfb(p, e))}</select>${dfb(p, e) ? '<span class="sub">From the Pipeline</span>' : ''}</td>
+          <td><input data-k="Remarks" value="${esc(e ? e.Remarks || '' : '')}" placeholder="Remarks"${ro}>${((der[rk(p.Line_ID, p._who)] || {}).DerivedRemarks || []).map(x => `<span class="sub" title="Read from the Pipeline">${esc(x)}</span>`).join('')}</td>
           <td class="nw">${lock ? '<span class="locked" title="Entries can be changed only on the day they are saved">Locked</span>' : `<button class="btn sm dg-save" disabled>Save</button>`}</td></tr>`; }).join('')}
       </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px"><span class="hint" id="dgCount"></span><button class="btn primary" id="dgAll" disabled>Save all changes</button></div>`;
     const sync = () => { const n = dirty(), b = $('#dgAll', box); if (b) { b.disabled = !n; $('#dgCount', box).textContent = n ? n + (n === 1 ? ' row' : ' rows') + ' changed' : ''; } };
-    const payload = tr => { const d = { Line_ID: tr.dataset.line, Entry_Date: day, Entry_ID: tr.dataset.entry }; if (tr.dataset.split) d.Recruiter = tr.dataset.who; $$('[data-k]', tr).forEach(i => { d[i.dataset.k] = i.value; }); pk.forEach(k => { d[k] = 0; }); return d; };
+    const payload = tr => { const d = { Line_ID: tr.dataset.line, Entry_Date: day, Entry_ID: tr.dataset.entry }; if (tr.dataset.split) d.Recruiter = tr.dataset.who; $$('[data-k]', tr).forEach(i => { d[i.dataset.k] = (i.dataset.der !== undefined && i.value === i.dataset.der) ? '' : i.value; }); pk.forEach(k => { d[k] = 0; }); return d; };
     $$('tr[data-line]', body).forEach(tr => {
       const mark = () => { tr.classList.add('dg-dirty'); const b = $('.dg-save', tr); if (b) b.disabled = false; sync(); };
       $$('[data-k]', tr).forEach(i => { i.addEventListener('input', mark); i.addEventListener('change', mark); });
