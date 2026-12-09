@@ -476,7 +476,7 @@ function navSvg(k) { return `<svg viewBox="0 0 24 24" fill="none" stroke="curren
 function buildRail(user) {
   const lead = (user.perms || []).includes('lead');
   const groups = [
-    ['Daily work', [['overview', 'Overview'], ['myday', 'My day'], lead && ['review', 'Daily review'], ['positions', 'Positions'], ['pipeline', 'Pipeline'], ['candidates', 'Candidates'], ['bgv', 'BGV tracker'], (user.perms || []).includes('ctc_use') && ['ctc', 'CTC calculator'], ['daily', 'Daily log']]],
+    ['Daily work', [['overview', 'Overview'], ['myday', 'My day'], lead && ['review', 'Daily review'], ['positions', 'Positions'], ['pipeline', 'Pipeline'], ['candidates', 'Candidates'], ['bgv', 'BGV tracker'], (user.perms || []).includes('ctc_use') && ['ctc', 'CTC calculator']]],
     ['Reports', [['policy', 'Policy search'], ['kpi', 'KPI scorecard'], ['org', 'Organogram'], ['depts', 'Dept delays'], lead && ['reassign', 'Reassigned positions'], ['compliance', 'Compliance']]],
     ['Setup', [['panel', 'Interview panel'], ['jdm', 'JD Master'], lead && ['admin', 'Admin']]]];
   const initials = String(user.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -500,6 +500,7 @@ function setRail(mini, save) {
 
 const VIEWS = { org: viewOrg, depts: viewDepts, reassign: viewReassign, reconcile: viewReconcile, overview: viewOverview, pipeline: viewPipeline, myday: viewMyDay, review: viewDailyReview, kpi: viewKpi, compliance: viewCompliance, positions: viewPositions, daily: viewDaily, candidates: viewCandidates, panel: viewPanel, jdm: viewJdm, policy: viewPolicy, admin: viewAdmin, ctc: viewCtc, bgv: viewBgv };
 function go(view, push) {
+  if (view === 'daily' && !isLead()) view = 'myday';   // v266: the Daily log page is for leads (reached from Daily review); recruiters log in My day
   if (!VIEWS[view]) view = 'overview';
   S.view = view; S.candStale = true;
   if (push) google.script.history.push({ view }, null, view);
@@ -1909,7 +1910,7 @@ function positionDrawer(p) {
       ${ro ? `<div class="note">This position is assigned to ${esc(p.Recruiter)}. You can view it; only they, a TA Lead or the Head of HR can edit it.</div>` : ''}
       ${!isNew && p.Replaced_By ? `<div class="note warn-note">Closed after a backout on ${fmtDate(p.Replaced_On)}. Replaced by <b>${esc((lineById(p.Replaced_By) || {}).MRF_No || p.Replaced_By)}</b> (policy 9.5).</div>` : ''}
       ${!isNew && p.Parent_Line_ID ? `<div class="note">Replacement for <b>${esc((lineById(p.Parent_Line_ID) || {}).MRF_No || p.Parent_Line_ID)}</b> after a backout. TAT counts from the original start, ${fmtDate(p.TAT_Start_From)}.</div>` : ''}
-      ${isNew ? '' : `<p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="openPipe">Open candidate pipeline</button><button class="btn" id="openDaily">Daily log of this position</button></p>`}
+      ${isNew ? '' : `<p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="openPipe">Open candidate pipeline</button>${isLead() ? '<button class="btn" id="openDaily">Daily entries of this position</button>' : ''}</p>`}
       ${isNew ? '' : '<div id="posTags"></div>'}
       ${isNew ? '' : '<div id="posTasks"></div>'}
       <div class="readout" id="tatReadout"></div>
@@ -2311,7 +2312,7 @@ async function viewDaily(v) {
   const posList = dlLines().concat(f.line && !dlLines().some(p => p.Line_ID === f.line) && lineById(f.line) ? [lineById(f.line)] : [])
     .sort((a, b) => String(a.MRF_No).localeCompare(String(b.MRF_No)));
   v.innerHTML = `
-    <div class="page-head"><div><h1>Daily log</h1><p>Log each day's sourcing and interview counts per position. These replace the date columns in the tracker and feed the funnel reports.</p></div></div>
+    <div class="page-head"><div><h1>Daily entries</h1><p>Look back at every recruiter's daily entries (feedback from the department and remarks), correct them, and log on a recruiter's behalf. Recruiters log their own day in My day; the counts come from the Pipeline.</p></div></div>
     <div id="dlTodo" class="todo-strip ov-todo">${skb('46%', 13)}${skb('140px', 28)}</div>
     <section class="panel" id="dailyNew">${skRows(4, 5)}</section>
     <h2 style="margin:22px 0 0;font-size:16px">History</h2><p class="hint" style="margin:2px 0 0">Follows the Recruiter chosen above, or pick one position to see its totals and every recruiter's entries. Pick a date range to look back or change an earlier entry.</p>
@@ -6400,6 +6401,7 @@ async function viewDailyReview(v) {
         <div class="field"><label for="drDate">Day</label><input id="drDate" type="date" value="${esc(f.date)}" max="${today()}"></div>
         <div class="field"><label for="drRec">Recruiter</label><select id="drRec">${opts(data.recruiters.map(r => r.recruiter), f.rec)}</select></div>
         <button class="btn" id="drPrev" aria-label="Previous day">\u2039</button><button class="btn" id="drNext" aria-label="Next day" ${f.date >= today() ? 'disabled' : ''}>\u203a</button>
+        <button class="btn" id="drEntries" title="Look back at, correct or add the daily entries of any recruiter">Daily entries</button>
         <button class="btn" id="drCv" title="CV received: what was typed in the Daily log against the candidates added to positions">CV received: typed vs pipeline</button></div></div>
     ${data.missedTotal ? `<div class="todo-strip miss-strip"><b>${data.missedTotal} critical task${data.missedTotal === 1 ? '' : 's'} missed</b> on ${fmtDate(f.date)}. See each recruiter below.</div>` : ''}
     <section class="panel" id="rvFunnel"><h2>Team funnel \u00b7 ${fmtDate(f.date)}</h2>${dayFunnelHtml(data.stages, data.team, data.people, teamRounds)}${scorecardNote(data)}</section>
@@ -6427,6 +6429,7 @@ async function viewDailyReview(v) {
   $$('details.rdet', v).forEach(d => d.addEventListener('toggle', () => { (f.open = f.open || {})[d.dataset.rec] = d.open; }));
   $('#drMon').onclick = () => { f.mode = 'month'; go('review', false); };
   $('#drCv').onclick = () => cvCompareDialog();
+  $('#drEntries').onclick = () => go('daily', true);
   $('#drDate').onchange = e => { f.date = e.target.value || daysAgo(1); go('review', false); };
   $('#drRec').onchange = e => { f.rec = e.target.value; S.keepData = true; go('review', false); };   // the day holds every recruiter: no server call
   $('#drPrev').onclick = () => shift(-1);
@@ -10395,7 +10398,7 @@ async function viewPipeline(v) {
     if (s === 'Docs') return P.docSections.map(([k, n]) => ({ k: 'doc_' + k, l: `${k}. ${n}`, t: 'select', opts: DOC_STATES, noBlank: true }))
       .concat([{ k: 'exception', l: 'Approved exception (if any section is not verified)', wide: true, hint: 'Conditional joining needs Head HR / Plant Head approval (Policy 9.3).' },
         { k: 'Docs_File', l: 'Documents (combined file)', t: 'file', wide: true },
-        { k: 'note', l: 'Remarks (what is pending, the exception, follow-ups)', wide: true, hint: 'Shown in the Daily review and the Daily log. Required when any section is not verified.' }]);
+        { k: 'note', l: 'Remarks (what is pending, the exception, follow-ups)', wide: true, hint: 'Shown in the Daily review and the Daily entries. Required when any section is not verified.' }]);
     if (s === 'Offer') return [{ k: 'offerDate', l: 'Offer letter date', t: 'date', req: true }, { k: 'edoj', l: 'Expected joining date', t: 'date', hint: 'Joining days are Monday and Thursday.' },
       { k: 'ctc', l: 'Offered CTC' }, { k: 'Offer_Letter_File', l: 'Offer letter', t: 'file', wide: true }, note];
     if (s === 'Prejoin') return [{ k: 'acceptedOn', l: 'Offer accepted on', t: 'date', req: true }, note];
