@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v264** (`BUILD_ID` 264, 5 Dec 2026) |
+| **Describes app version** | **v267** (`BUILD_ID` 267, 9 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -29,7 +29,7 @@
 7. [TAT: rules, two clocks and calculation](#7-tat-rules-two-clocks-and-calculation)
 8. [Candidates, CV bank, archive, talent pool and CV parser](#8-candidates-cv-bank-archive-talent-pool-and-cv-parser)
 9. [Candidate pipeline](#9-candidate-pipeline)
-10. [Daily work: daily log, My day, Daily review, to-do engine, interviews](#10-daily-work)
+10. [Daily work: My day and daily entries, Daily review, to-do engine, interviews](#10-daily-work)
 11. [Reporting: Overview, KPI scorecard, compliance, weekly email, data checks](#11-reporting)
 12. [Administration, settings, jobs and operations](#12-administration-settings-jobs-and-operations)
 13. [Architecture Decision Records (ADRs)](#13-architecture-decision-records-adrs)
@@ -222,7 +222,7 @@ Measured on the live app after the speed work (v23–v24): app start-up 1.2–1.
 
 ### 4.6 User interface shell
 
-- **Side panel (rail)** defined once (`buildRail`): groups *Daily work* (Overview, My day, Daily review — leads only, Positions, Pipeline, Candidates, Daily log), *Reports* (KPI scorecard, Compliance), *Setup* (Interview panel, Admin — leads only). Head: brand "BFCL / RECRUITMENT" and the only collapse toggle. Foot: profile (initials avatar, name, role, email tooltip). Collapses to a 68 px icon rail with tooltips; preference stored in `localStorage['bfcl.rail']`; screens under 1,100 px start collapsed; phones get a bottom bar. The menu scrolls while the profile stays pinned. No blue top bar (removed in v44).
+- **Side panel (rail)** defined once (`buildRail`): groups *Daily work* (Overview, My day, Daily review — leads only, Positions, Pipeline, Candidates, BGV tracker, CTC calculator), *Reports* (KPI scorecard, Compliance), *Setup* (Interview panel, Admin — leads only). Head: brand "BFCL / RECRUITMENT" and the only collapse toggle. Foot: profile (initials avatar, name, role, email tooltip). Collapses to a 68 px icon rail with tooltips; preference stored in `localStorage['bfcl.rail']`; screens under 1,100 px start collapsed; phones get a bottom bar. The menu scrolls while the profile stays pinned. No blue top bar (removed in v44).
 - **Loading skeletons** (v27): shown only if loading takes > ~0.25 s, kept ≥ 0.4 s once shown; shaped like the real content; shimmer disabled under "reduce motion"; screen readers announce "Loading …".
 - **Accessibility:** tabs use `role="tab"`/`aria-selected`; toasts are `aria-live`; drawer has a labelled close button.
 
@@ -725,7 +725,11 @@ Before the switch-over date, Open/Offered positions whose typed details disagree
 
 ## 10. Daily work
 
-### 10.1 Daily log (`Daily_Funnel`)
+### 10.1 Daily entries (`Daily_Funnel`) — retired for recruiters in v266
+
+**Since v266 recruiters have no Daily log page.** They log in **My day**; the menu item is gone, and an old link or bookmark lands on My day. **Leads** (TA Lead, Head of HR, Admin) keep the page, now called **Daily entries**, reached by the button of that name in Daily review (look back, correct an entry, log on a recruiter's behalf, remove duplicates). The position drawer's "Daily entries of this position" button shows for leads only. Reason: from the funnel start date every count comes from the Pipeline, so the only things still typed are the department feedback and remarks (ADR-094). The rest of this section describes the grid and entries, which are unchanged.
+
+**Pipeline-derived feedback and remarks (v267, `pipelineDeptFeedback_`).** For days from the switch-over, per position, day and recruiter: **Yes** = a card was confirmed by the department that day; **No** = a card was rejected while waiting at Shared that day; **Pending** = shared CVs still waiting at the end of the day (strongest wins: Yes, No, Pending; a hold or withdrawal only ends the wait; a backward move undoes the later facts). Remarks = the notes on that day's card moves and status changes, each with the candidate's name. The grid pre-fills the Feedback box ("From the Pipeline") and shows the remarks under the Remarks box; the recruiter can change either, and an untouched Pipeline value is not saved as typed. The History list shows them as "Dept feedback (Pipeline)" lines. The Daily review uses the derived feedback only when none was typed, and adds the notes to the position's remarks. Stored entries, `apiSaveFunnel`, counts and KPIs are unchanged. The "Write your day note" task still needs the day note: a derived row is not a note.
 
 - Per position per day: CVs sourced, CVs reviewed, HR 1st round, shared with dept, shortlisted by dept, interviews done, selected (whole numbers ≥ 0), HOD feedback, remarks. At least one count or a remark. Date not in the future.
 - **From the switch-over date the Daily review, the Overview funnel and the Daily log list show the Pipeline's own stages as their columns (CV received, Screened, Shared with dept, Dept confirmed, Technical interview, HR interview, Documents verified, Offer released, Pre-joining, Joined, Onboarded), counted from candidate moves (ADR-015, ADR-016a).** CV received is the typed CVs sourced until the funnel start date (`PIPELINE_FUNNEL_V2`, default 1 Nov 2026, never before the switch-over) and is counted from the pipeline after it, so from then the Daily log carries only remarks and the department feedback (at least one of them is required). Typed CVs reviewed has no Pipeline stage and is no longer a funnel column (the number stays in the sheet). Days before the switch-over keep the typed columns, shown in their own table ("Before 5 Oct, typed"). Setting the funnel start date to a far-future date makes CV received typed again; nothing is deleted or rewritten.
@@ -737,7 +741,7 @@ Before the switch-over date, Open/Offered positions whose typed details disagree
 
 ### 10.2 My day and day notes (`Daily_Summary`)
 
-My day (every user) shows today's activity tiles, the to-do list (top 7, critical first, "show all"), the day note and task checklist, and what the app recorded ("Picked up from the app"). Notes can be written for **today and yesterday** only (leads: any past day; never future).
+My day (every user) shows today's activity tiles, the day grid where a recruiter logs the feedback and remarks (v266: the only place, §10.1), the to-do list (top 7, critical first, "show all"), the day note and task checklist, and what the app recorded ("Picked up from the app"). Notes can be written for **today and yesterday** only (leads: any past day; never future).
 
 ### 10.3 Daily review (leads; `DayReview.gs`)
 
@@ -790,7 +794,9 @@ Per position: **CVs received** (the Daily-log CVs sourced typed before the funne
 
 **Missed** (Daily review): tasks that became critical before the day ended and were still open at its end, with lateness and chase count. **Recorded dates win (v34):** a step done on time but typed later (e.g. BGV initiated date) never counts as missed; a late one counts only for the days it was actually late. "Not chased" shows only on chaseable tasks.
 
-**Where tasks appear:** My day (own), Daily log strip (own), position panel and Pipeline (that position), Daily review (per recruiter, leads), Overview (counts: own, or team for leads). State is kept in **Tasks** / **Task_Actions**; reconciled every 30 minutes.
+**Who a to-do belongs to (v265, `taskOwner_`):** the card's credited recruiter, but only while that person is on the position now (its lead or an active tag); otherwise the position's current lead. Credit still counts ended tags, but a person who left cannot open or close the card, so the task must not sit with them. KPI credit is unchanged.
+
+**Where tasks appear:** My day (own), Daily entries strip (own), position panel and Pipeline (that position), Daily review (per recruiter, leads), Overview (counts: own, or team for leads). State is kept in **Tasks** / **Task_Actions**; reconciled every 30 minutes.
 
 **HOD contacts** address the pre-written messages. From v245 they are the HOD name and e-mail of the organogram department (Admin → Org structure → Divisions and departments; `Org_Departments.HOD_Name/HOD_Email`; Head of HR and Admin; e-mail validated). The separate Admin → HOD contacts tab was removed.
 
@@ -849,6 +855,7 @@ Audit_Log newest first (max 300 rows per view) with filters; every field change 
 ### 11.7 CTC calculator (`Ctc.gs`; `ctc_use`, Admin only at launch, configurable per role from phase 4; ADR-040, ADR-041)
 
 **Page:** Daily work → CTC calculator.
+- **Download for reference (v264):** a button beside "Download CSV" and in a saved calculation. After a confirmation ("not saved, not issued, not linked to any user") it downloads `ctc-salary-structure-<date>.pdf`: English only, the typed Name / Designation / Grade, the full structure, one plain footer line, no watermark, reference number, preparer or signature. It is built in the browser; no server call and no audit row. **Every CTC PDF is one A4 page** (`ctcPdf` scales the picture to fit; letters are no longer split over two pages).
 - **Target:** choose what the amount stands for (Total CTC, Gross CTC, Gross salary or Net in-hand) and type the monthly amount. The result updates as you type.
 - **Details (all optional):** Name, Grade (active grades) and Designation (suggestions from the grade, free text allowed). There is no employee code.
 - **Structure:** the choices from the sheet's F column, shown as plain options (Basic, PF, ESIC, NPS, Gratuity, Bonus, PLI, Mediclaim category, Meal coupon), with Stipend when Basic is "None", and the code-driven allowances under **Allowances**.
@@ -1121,6 +1128,11 @@ Consequences: no second person confirms a Head of HR rule change before it takes
 Context: Policy 9.5 (ADR-015) closes the MRF as Replaced and raises `-R1` (a new line with copied fields, moved cards and interviews). The owner proposes to keep the MRF and update its data. A read of the 13 Nov workbook: 439 lines, 12 replaced originals and 13 replacement lines (all one step deep, only 4 still live), 11 older lines reopened the old way; a merge of the chains would rewrite about 1,500 rows in 11 sheets and change reported months.
 Decision: (1) a backout dated on or after `BACKOUT_REOPEN_FROM` reopens the same line (offer fields cleared, status Open, TAT start unchanged so the clock keeps running, the original approval carries over); (2) every backout stays on record as a dated event on the candidate's card (`backoutEvents_`), because the line's single-value fields are overwritten; (3) existing replacement chains and old reopened lines are not migrated or merged; (4) the written policy clause 9.5 needs the Head of HR's amendment before the setting is filled in.
 Status: **built in v191 and switched off** (the setting is empty). Consequences: until the legacy chains age out two models run side by side; the readers of `MRF.Backout_Date` (KPI backout rate, Daily review, dashboard, weekly e-mail, reassign report, BGV) move to `backoutEvents_` first (Phase 2), the reopen path itself comes last (Phase 3). Rollback: empty the setting.
+
+**ADR-094 — The Daily log page is retired for recruiters; department feedback and remarks come from the Pipeline** (9 Dec, user decision; v266, v267)
+- Context: recruiters had to log activity in My day or the Daily log although their work happens in the Pipeline, and since the funnel start date every count was already derived from it. Only Feedback from dept and Remarks were typed.
+- Decision: (1) recruiters log in My day only; leads keep the page as Daily entries from Daily review; (2) the Pipeline's history supplies the feedback (Yes/No/Pending) and the remarks, pre-filled and editable; typed values win in the grid and the Daily review; (3) no data, save routine, count or KPI changes.
+- Consequence: nothing typed or stored is lost; a department that confirms by email shows on the day the card moves, and the recruiter can correct it.
 
 **ADR-093 — Add many candidates to a pipeline: one dialog, client-driven one candidate at a time, per-row results** (29 Nov, user decision; v252 onward; plan in the project: plan-bulk-add-candidates-to-pipeline.md)
 - Problem: the pipeline's Add candidate added one candidate per click, and there was no way to add many from the CV bank or to drop many CV files from a computer into a position.
