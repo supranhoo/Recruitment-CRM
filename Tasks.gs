@@ -273,7 +273,7 @@ function computeTasks_(part) {   // part: undefined = every rule; 'heavy' = all 
 
   apps.forEach(function (a) {
     const l = lines[a.Line_ID]; if (!l) return;
-    const rec = String(cardCredit_(l, a) || a.Recruiter), c = cands[a.Candidate_ID] || {};
+    const rec = taskOwner_(l, a), c = cands[a.Candidate_ID] || {};
     const who = candName(a), ctxt = who + ' \u00b7 ' + lineLabel(l), since = ms_(a.Stage_Since), st = String(a.Stage);
     const mine = intsByApp[a.App_ID] || [];
 
@@ -496,7 +496,7 @@ function computeTasks_(part) {   // part: undefined = every rule; 'heavy' = all 
   // Voice screening calls: what the agent heard (completed, not interested, call back, incomplete, wrong number) becomes a to-do for the card's recruiter.
   voiceTaskRows_(apps).forEach(function (v) {
     const a = v.app;
-    add('voice_' + v.action.key, { key: 'voice_' + v.action.key + '|' + v.callId, recruiter: String(lineSplit_(lines[a.Line_ID]) ? cardCredit_(lines[a.Line_ID], a) : a.Recruiter), line: a.Line_ID, app: a.App_ID, title: v.action.title + ': ' + candName(a),
+    add('voice_' + v.action.key, { key: 'voice_' + v.action.key + '|' + v.callId, recruiter: lineSplit_(lines[a.Line_ID]) ? taskOwner_(lines[a.Line_ID], a) : String(a.Recruiter), line: a.Line_ID, app: a.App_ID, title: v.action.title + ': ' + candName(a),
       context: lineLabel(lines[a.Line_ID]) + ' \u00b7 ' + v.action.why, startMs: v.at || now, manual: true, open: { type: 'app', line: a.Line_ID, app: a.App_ID } });
   });
 
@@ -684,6 +684,17 @@ function sortTasks_(a, b) {
 
 /** The signed-in recruiter's to-do list (the head and admin may ask for any recruiter, or '*' for the team). */
 function apiMyTasks(who) { return timed_('apiMyTasks', apiMyTasksRun_, arguments); }
+/**
+ * Who a card's to-do belongs to (v265): the card's credited recruiter only while that person is on the position now (its lead or an active tag);
+ * otherwise the position's lead. Credit still counts ended tags, but a person who left cannot open or close the card, so the task must not sit with them.
+ */
+function taskOwner_(l, a) {
+  const cr = String(cardCredit_(l, a) || a.Recruiter || '').trim(), lead = String(l.Recruiter || '').trim();
+  if (!cr || !lead || sameName_(cr, lead)) return cr || lead;
+  const on = posRecTagged_(l.Line_ID).some(function (n) { return sameName_(n, cr); });
+  return on ? cr : lead;
+}
+
 function apiMyTasksRun_(who) {
   const u = currentUser_(); ensureSchema_();
   const target = who && isLead_(u) ? String(who) : u.recruiter;
