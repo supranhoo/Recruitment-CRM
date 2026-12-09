@@ -480,11 +480,11 @@ function apiRemoveDuplicateEntries() {
 
 /* ---------------- Candidates ---------------- */
 
-const CAND_LIST_FIELDS = ['Candidate_ID', 'Name', 'Position', 'Dept', 'Mobile', 'Email', 'Relevant_Experience', 'Current_CTC',
+const CAND_LIST_FIELDS = ['Candidate_ID', 'Sr_No', 'Name', 'Position', 'Dept', 'Mobile', 'Email', 'Relevant_Experience', 'Current_CTC',
   'Tech_Result', 'HR_Result', 'CV_Box', 'Sourced_By', 'Source_Channel', 'DOJ', 'Line_ID', 'Possible_Duplicate_Of', 'Created_At', 'CV_File_URL'];
 
 function apiListCandidates() {
-  currentUser_();
+  currentUser_(); srSchema_();
   return readTable_(T.CAND.name).rows.map(function (r) {
     const o = {};
     CAND_LIST_FIELDS.forEach(function (k) { o[k] = r[k]; });

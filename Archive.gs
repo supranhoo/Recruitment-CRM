@@ -57,14 +57,14 @@ function archiveIndex_() {
   const sh = ss_().getSheetByName(CAND_ARCHIVE_);
   if (!sh) return (_tables.__aidx = []);
   const cols = readColumns_(sh, ['Candidate_ID', 'Name', 'Mobile', 'Email', 'Position', 'Dept', 'Relevant_Experience', 'Current_Designation',
-    'HR_Result', 'Sourced_By', 'CV_File_URL', 'Last_Activity', 'Archived_On', 'CV_Archived']);
+    'HR_Result', 'Sourced_By', 'CV_File_URL', 'Last_Activity', 'Archived_On', 'CV_Archived', 'Sr_No']);
   const idx = [];
   for (let i = 0; i < cols._n; i++) {
     if (!cols.Candidate_ID[i]) continue;
     idx.push({ id: String(cols.Candidate_ID[i]), name: String(cols.Name[i] || ''), mobile: normPhone_(cols.Mobile[i]), email: String(cols.Email[i] || '').toLowerCase(),
       position: String(cols.Position[i] || ''), dept: String(cols.Dept[i] || ''), exp: String(cols.Relevant_Experience[i] || ''),
       designation: String(cols.Current_Designation[i] || ''), hr: String(cols.HR_Result[i] || ''), src: String(cols.Sourced_By[i] || ''),
-      cv: String(cols.CV_File_URL[i] || ''), last: ymd_(cols.Last_Activity[i]), on: ymd_(cols.Archived_On[i]), cvArch: String(cols.CV_Archived[i] || '') });
+      sr: String(cols.Sr_No[i] || ''), cv: String(cols.CV_File_URL[i] || ''), last: ymd_(cols.Last_Activity[i]), on: ymd_(cols.Archived_On[i]), cvArch: String(cols.CV_Archived[i] || '') });
   }
   cacheBigPut_(key, JSON.stringify(idx));
   return (_tables.__aidx = idx);
@@ -266,7 +266,7 @@ function ensureActiveCandidate_(id, u) {
 
 /* ---------- search ---------- */
 const CAND_SEARCH_FIELDS_ = ['Candidate_ID', 'Name', 'Position', 'Dept', 'Mobile', 'Email', 'Relevant_Experience', 'Current_Designation', 'Current_CTC',
-  'Tech_Result', 'HR_Result', 'Sourced_By', 'CV_File_URL', 'Possible_Duplicate_Of', 'Line_ID', 'Education', 'Last_Activity',
+  'Tech_Result', 'HR_Result', 'Sourced_By', 'CV_File_URL', 'Possible_Duplicate_Of', 'Line_ID', 'Education', 'Last_Activity', 'Sr_No',
   'Function_Area', 'Key_Skills', 'Total_Exp_Years', 'Current_Location', 'Expected_CTC', 'Notice_Days'];
 /* ---------- candidate index (Phase 2 speed work) ----------
  * The Candidates sheet is too large for the table cache, so every search used to read all of it and build an object for every
@@ -316,7 +316,10 @@ function candWordsMatch_(words, hay, digits) {
  * Pure: takes the indexes and the live map, so it can be tested against the full scan.
  */
 function candSearchHits_(f, idx, arch, live) {
-  const words = String(f.q || '').toLowerCase().split(/\s+/).filter(String), profile = poolFiltering_(f), hits = [];
+  /* v268: "#17" or "sr:17" finds the candidate whose S. No (the manual register's number) is 17 exactly; other words search as before. */
+  const all = String(f.q || '').toLowerCase().split(/\s+/).filter(String), srWords = [];
+  const words = all.filter(function (w) { const m = w.match(/^(?:#|sr:?)(\d+)$/); if (m) { srWords.push(Number(m[1])); return false; } return true; });
+  const profile = poolFiltering_(f), hits = [];
   if (f.archived !== 'only') {
     idx.forEach(function (e) {
       const o = e.o;
@@ -326,6 +329,7 @@ function candSearchHits_(f, idx, arch, live) {
       if (f.src && o.Sourced_By !== f.src) return;
       if (f.dup && !o.Possible_Duplicate_Of) return;
       if (f.cv && !o.CV_File_URL) return;
+      if (srWords.length && !srWords.every(function (n) { return srNumbers_(o.Sr_No).indexOf(n) >= 0; })) return;
       if (words.length && !candWordsMatch_(words, e.h, e.d)) return;
       hits.push({ id: e.id, make: function () { const co = {}; CAND_SEARCH_FIELDS_.forEach(function (k) { co[k] = o[k]; }); co._exp = e.x; co._inPipeline = live[o.Candidate_ID] ? 'Yes' : ''; return co; } });
     });
@@ -336,9 +340,10 @@ function candSearchHits_(f, idx, arch, live) {
       if (f.hr && a.hr !== f.hr) return;
       if (f.src && a.src !== f.src) return;
       if (f.cv && !a.cv) return;
+      if (srWords.length && !srWords.every(function (n) { return srNumbers_(a.sr).indexOf(n) >= 0; })) return;
       if (words.length && !match_(words, [a.name, a.mobile, a.email, a.position, a.id, a.designation, a.dept].join(' '))) return;
       hits.push({ id: a.id, make: function () { return { Candidate_ID: a.id, Name: a.name, Position: a.position, Dept: a.dept, Mobile: a.mobile, Email: a.email, Relevant_Experience: a.exp,
-        Current_Designation: a.designation, HR_Result: a.hr, Sourced_By: a.src, CV_File_URL: a.cv, Last_Activity: a.last, Archived_On: a.on, _archived: 'Yes' }; } });
+        Current_Designation: a.designation, HR_Result: a.hr, Sourced_By: a.src, CV_File_URL: a.cv, Last_Activity: a.last, Archived_On: a.on, Sr_No: a.sr, _archived: 'Yes' }; } });
     });
   }
   return hits;
@@ -350,7 +355,7 @@ function match_(words, hay) { hay = hay.toLowerCase(); return candWordsMatch_(wo
  */
 function apiSearchCandidates(f) { return timed_('apiSearchCandidates', apiSearchCandidatesRun_, arguments); }
 function apiSearchCandidatesRun_(f) {
-  currentUser_(); ensureSchema_();
+  currentUser_(); ensureSchema_(); srSchema_();
   f = f || {};
   const size = Math.min(Math.max(Number(f.size) || 50, 1), 200), page = Math.max(0, Number(f.page) || 0);
   const idx = f.archived === 'only' ? [] : candIndex_(), arch = (f.archived === 'include' || f.archived === 'only') ? archiveIndex_() : [];
