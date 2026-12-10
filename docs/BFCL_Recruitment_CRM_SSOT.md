@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v269** (`BUILD_ID` 269, 10 Dec 2026) |
+| **Describes app version** | **v270** (`BUILD_ID` 270, 10 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -1438,6 +1438,10 @@ Context: Timely closure alone showed "N of M worked on" and the position reconci
 ## 14. Changelog
 
 All times IST. Every version was published to the same fixed deployment URL. *(inferred)* marks contents reconstructed from session notes rather than an explicit release note. Schema numbers are given where recorded. Entries that were headed "Unreleased" before v100 are part of deployment version 99 or earlier. Entries from v100 on carry their release number. The entries dated 7 and 8 Nov 2026 that follow (plan editor, joining date correction, voice screening releases, candidate history) were merged one by one without a new release number and went live together as **v159** (`BUILD_ID` 159, PR #98); their own dates are the dates they were merged.
+
+### 2026-12-10
+
+**v270 — Today's remark on the Candidate pipeline** (no schema change; `Api.gs`, `App.html`, `Styles.html`, `Config.gs`). A "Today's remark" box sits beside the MRF/JD/Questions/Job posted strip for the selected position, so a recruiter no longer has to open My day. It reads and writes the same Daily log (`Daily_Funnel`) entry My day uses, through the new `apiGetDayRemark` and `apiSaveDayRemark`, and changes only its `Remarks` field, never the counts or the department feedback. Same rules as My day: the position's recruiter, a recruiter tagged on it, a TA Lead or the Head of HR can edit; an entry logged by someone else shows read-only; recruiters can change an entry only on the day it was saved; a split position keeps one entry per recruiter. No stage, card or filter behaviour changed.
 
 ### 2026-12-05
 
