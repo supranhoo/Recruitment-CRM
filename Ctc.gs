@@ -18,7 +18,7 @@ const CTC_CALC_COLS_ = ['Calc_ID', 'Status', 'Name', 'Designation', 'Grade', 'Ba
   'Submitted_By', 'Submitted_At', 'Decided_By', 'Decided_At', 'Decision_Note', 'Candidate_ID', 'Line_ID'];
 /** Who may do what with the calculator, by role (Role_Access sheet), and whether letters need approval (setting CTC_APPROVAL). */
 const CTC_GRANTABLE_ = ['ctc_use', 'ctc_view_all', 'ctc_codes', 'ctc_issue', 'ctc_approve'];
-const CTC_GRANT_ROLES_ = ['Head of HR', 'TA Lead', 'Recruiter'];
+const CTC_GRANT_ROLES_ = ['Head of HR', 'TA Lead', 'Recruiter', 'Onboarding'];   // v269: the Onboarding team can be given the calculator too (nothing is on by default)
 const CTC_ACCESS_COLS_ = ['Role', 'Permission', 'Granted', 'Reason', 'Updated_By', 'Updated_At'];
 const CTC_LANGS_ = ['en', 'hi', 'both'];
 

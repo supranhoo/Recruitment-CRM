@@ -8756,7 +8756,7 @@ async function viewCtc(v) {
   let tab = S.ctcTab || 'calc'; if (!tabs.some(t => t[0] === tab)) tab = 'calc';
   v.innerHTML = `<div class="page-head"><div><h1>CTC calculator</h1><p>Enter a monthly target on the basis you want: Total CTC, Gross CTC, Gross salary or Net in-hand. The full structure is worked out on the rules in force.</p></div>
       <div class="ctc-ver"><span class="badge">Rules ${esc(R.active.id)} · in force from ${fmtDate(R.active.eff)}</span>${R.versions.filter(x => x.status === 'Active' && x.eff > R.today).map(x => `<span class="badge rs-next">${esc(x.id)} from ${fmtDate(x.eff)}</span>`).join('')}
-        ${can('ctc_access') ? `<select id="ccPv" class="ctc-pv" aria-label="Preview as a role"><option value="">Preview as…</option>${['Head of HR', 'TA Lead', 'Recruiter'].map(r => `<option value="${r}" ${pv === r ? 'selected' : ''}>${r}</option>`).join('')}</select>` : ''}
+        ${can('ctc_access') ? `<select id="ccPv" class="ctc-pv" aria-label="Preview as a role"><option value="">Preview as…</option>${['Head of HR', 'TA Lead', 'Recruiter', 'Onboarding'].map(r => `<option value="${r}" ${pv === r ? 'selected' : ''}>${r}</option>`).join('')}</select>` : ''}
         <button class="btn sm" id="ccHist">Version history</button></div></div>
     ${pv ? `<div class="ctc-status info">Previewing as <b>${esc(pv)}</b>: you see the screens as that role would, with what they can and cannot do. Saving and issuing are switched off in the preview. <button class="linklike" id="ccPvX">Stop previewing</button></div>` : ''}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-t="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join('')}</div>
@@ -9384,7 +9384,7 @@ async function ctcVersionConfig(id, R) {
 async function ctcAccessTab(el, R, v) {
   el.innerHTML = skRows(6, 4);
   let A; try { A = await api('apiCtcAccess'); } catch (e) { el.innerHTML = `<div class="empty">${esc(e)}</div>`; return; }
-  const roles = ['Head of HR', 'TA Lead', 'Recruiter'], D = { roles: JSON.parse(JSON.stringify(A.roles)), approval: A.approval, reason: '' };
+  const roles = ['Head of HR', 'TA Lead', 'Recruiter', 'Onboarding'], D = { roles: JSON.parse(JSON.stringify(A.roles)), approval: A.approval, reason: '' };
   const edit = can('ctc_access'), has = (r, p) => (D.roles[r] || []).includes(p), was = (r, p) => (A.roles[r] || []).includes(p);
   const changed = () => roles.some(r => CTC_PERM_INFO.some(([p]) => has(r, p) !== was(r, p))) || D.approval !== A.approval;
   const draw = () => {
