@@ -440,6 +440,60 @@ function apiSaveFunnelRun_(data) {
   });
 }
 const FUNNEL_REMOVED_RE_ = /^\[duplicate removed/;
+
+/* ---------------- Today's remark from the Pipeline (v270) ----------------
+ * The same remark My day shows: one Remarks text per position, day and recruiter in the Daily log. The Pipeline writes only that
+ * field, so the counts and the department feedback already on the entry are never touched. */
+function dayRemarkEntry_(u, line, day) {
+  const split = lineSplit_(line) && day >= splitFrom_();
+  let who = '';
+  if (split) {
+    const names = [String(line.Recruiter || '').trim()].concat(posTaggedCredits_(line).map(function (c) { return c.name; })).filter(String);
+    const want = String(u.recruiter || '').trim().toLowerCase();
+    who = names.filter(function (n) { return n.toLowerCase() === want; })[0] || names[0] || u.recruiter;
+  }
+  const ent = readTableFrom_(T.FUNNEL.name, 'Entry_Date', day, true).rows.filter(function (r) {
+    return String(r.Line_ID) === String(line.Line_ID) && ymd_(r.Entry_Date) === day && !FUNNEL_REMOVED_RE_.test(String(r.Remarks || '')) &&
+      (!split || String(r.Recruiter || '').trim().toLowerCase() === who.toLowerCase());
+  })[0];
+  return { entry: ent || null, who: who, split: split };
+}
+/** Today's remark of a position: { text, by, canEdit }. Read by the Pipeline box. */
+function apiGetDayRemark(lineId) {
+  const u = currentUser_(); ensureSchema_();
+  const line = lineOf_(lineId);
+  if (!line) throw new Error('Position ' + lineId + ' was not found.');
+  const day = ymd_(new Date());
+  const mine = onPosition_(u, line);
+  const e = dayRemarkEntry_(u, line, day).entry;
+  const own = !e || isLead_(u) || (String(e.Created_By).toLowerCase() === u.email);
+  return { date: day, text: e ? String(e.Remarks || '') : '', by: e ? String(e.Created_By || '') : '', canEdit: mine && own, mine: mine };
+}
+/** Saves today's remark of a position into the Daily log entry My day uses (only the Remarks field). */
+function apiSaveDayRemark(lineId, text) {
+  const u = currentUser_(); ensureSchema_();
+  const line = lineOf_(lineId);
+  if (!line) throw new Error('Position ' + lineId + ' was not found.');
+  if (!onPosition_(u, line)) throw new Error('Only the position’s recruiter, a recruiter tagged on it, a TA Lead or the Head of HR can add its daily remark.');
+  const day = ymd_(new Date());
+  const remark = clean_(String(text || '')).trim().slice(0, 1000);
+  return withLock_(function () {
+    const f = dayRemarkEntry_(u, line, day), e = f.entry;
+    if (e) {
+      if (!isLead_(u) && String(e.Created_By).toLowerCase() !== u.email) throw new Error('A remark for this position and day was logged by ' + String(e.Created_By) + '. Ask a TA Lead to change it.');
+      if (!canEditEntry_(u, e)) throw new Error('This entry can be changed only on the day it was saved. Ask a TA Lead or the Head of HR.');
+      update_(T.FUNNEL, e.Entry_ID, { Remarks: remark }, u);
+    } else {
+      if (!remark) return { date: day, text: '', by: '', canEdit: true, mine: true };
+      const patch = prepare_(T.FUNNEL, { Line_ID: line.Line_ID, Entry_Date: day, Remarks: remark });
+      FUNNEL_METRICS.forEach(function (m) { patch[m] = 0; });
+      patch.MRF_No = line.MRF_No;
+      patch.Recruiter = f.split ? f.who : (String(line.Recruiter || '').trim() || u.recruiter);
+      insert_(T.FUNNEL, patch, u);
+    }
+    return { date: day, text: remark, by: u.email, canEdit: true, mine: true };
+  });
+}
 /** Entries logged more than once for one position and day: [{keep, extra: [entries]}], earliest first. */
 function funnelDuplicates_() {
   const by = {}, lines = {}, from = splitFrom_();

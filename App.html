@@ -9679,6 +9679,22 @@ const PIPE_BOARDS = new Map();
 const BOARD_WRITE_AT = {};   // when a board last came back from a write, per position: an older read must not overwrite it
 function keepBoard(id, np) { PIPE_BOARDS.delete(id); PIPE_BOARDS.set(id, np); while (PIPE_BOARDS.size > 12) PIPE_BOARDS.delete(PIPE_BOARDS.keys().next().value); return np; }
 const boardSig = x => JSON.stringify(Object.assign({}, x, { now: 0 }));
+/** v270: today's remark for the selected position, shown on the Pipeline. It is the same entry My day edits (Daily log, Remarks). */
+async function drawDayRemark(box, lineId) {
+  if (!box) return;
+  box.innerHTML = '<span class="sub">Loading today’s remark…</span>';
+  let r;
+  try { r = await api('apiGetDayRemark', lineId); } catch (e) { box.innerHTML = ''; return; }
+  if (!box.isConnected || (S.pipe || {}).line !== lineId) return;
+  if (!r.mine) { box.innerHTML = ''; return; }
+  const lbl = `Today’s remark <span class="sub">${esc(fmtDate(r.date))} · also shown in My day</span>`;
+  if (!r.canEdit) { box.innerHTML = `<div class="rm-l">${lbl}</div><div class="rm-ro">${esc(r.text) || '—'}</div><span class="sub">Logged by ${esc(r.by)}. Ask a TA Lead to change it.</span>`; return; }
+  box.innerHTML = `<label class="rm-l" for="pRemTxt">${lbl}</label><textarea id="pRemTxt" rows="3" maxlength="1000" placeholder="What happened on this position today?">${esc(r.text)}</textarea>
+    <div class="rm-act"><span class="sub" id="pRemMsg"></span><button class="btn sm primary" id="pRemSave" disabled>Save remark</button></div>`;
+  const t = $('#pRemTxt', box), b = $('#pRemSave', box);
+  t.oninput = () => { b.disabled = t.value === r.text; $('#pRemMsg', box).textContent = ''; };
+  b.onclick = async () => { busy(b, true, 'Saving…'); try { const sv = await api('apiSaveDayRemark', lineId, t.value); r.text = sv.text; toast('Remark saved'); busy(b, false, 'Save remark'); b.disabled = true; $('#pRemMsg', box).textContent = 'Saved'; } catch (e) { failed(e, b, 'Save remark'); } };
+}
 async function viewPipeline(v) {
   const f = S.pipe = S.pipe || {};
   if (!f.line) { try { f.line = localStorage.getItem('bfcl.pipeLine') || ''; } catch (e) { } }
@@ -9810,13 +9826,14 @@ async function viewPipeline(v) {
       ${replaced ? `<div class="note warn-note">Closed after a backout on ${fmtDate(P.line.Replaced_On)}. Replaced by <b>${esc(P.line.replacedByMrf || P.line.Replaced_By)}</b> (policy 9.5). This board is read-only${P.apps.some(canBringBack) ? ', except that a lead can bring a rejected card back (open the card)' : ''}. <button class="btn sm" id="pGoRepl">Open ${esc(P.line.replacedByMrf || 'the replacement')}</button>${can('withdraw_offer') && P.apps.some(a => a.Status === 'Withdrawn' && a.Backout_Date) ? ' <button class="btn sm primary" id="pReinstate">Candidate will join after all</button>' : ''}</div>` : ''}
       ${!replaced && Number(P.line.Backout_Count) > 0 ? `<div class="note">${esc(P.line.MRF_No || 'This MRF')} was reopened after ${Number(P.line.Backout_Count) === 1 ? 'a backout' : P.line.Backout_Count + ' backouts'}: ${(P.backouts || []).map(b => `${esc(b.name)} (${fmtDate(b.date)}${b.reason ? ', ' + esc(b.reason) : ''})`).join('; ')}. The TAT keeps running. ${can('withdraw_offer') && P.apps.some(a => a.Status === 'Withdrawn' && a.Backout_Date) ? '<button class="btn sm primary" id="pReinstate">Candidate will join after all</button>' : ''}</div>` : ''}
       ${P.line.Parent_Line_ID ? `<div class="note">Replacement for <b>${esc(P.line.parentMrf || P.line.Parent_Line_ID)}</b> after a backout. TAT counts from the original start, ${fmtDate(P.line.TAT_Start_From)}. <button class="btn sm" id="pGoParent">View ${esc(P.line.parentMrf || 'the original')}</button></div>` : ''}
-      <section class="panel ready"><div class="ready-steps">${ready.map(([t, ok, d, v], i) => `<div class="rstep ${ok ? 'rs-ok' : 'rs-todo'}"><span class="rnum">${ok ? '\u2713' : i + 1}</span><div><b>${t}</b><span class="sub">${esc(d)}</span>${v ? `<button class="linkbtn rview" data-rview="${v[0]}">${v[1]}</button>` : ''}</div></div>`).join('')}</div>
+      <section class="panel ready has-remark"><div class="ready-steps">${ready.map(([t, ok, d, v], i) => `<div class="rstep ${ok ? 'rs-ok' : 'rs-todo'}"><span class="rnum">${ok ? '\u2713' : i + 1}</span><div><b>${t}</b><span class="sub">${esc(d)}</span>${v ? `<button class="linkbtn rview" data-rview="${v[0]}">${v[1]}</button>` : ''}</div></div>`).join('')}</div>
         <div class="ready-actions">${canWork ? '<button class="btn" id="pFind">Find candidates</button><button class="btn primary" id="pAdd">Add candidate</button>' : ''}${canWork && P.hasFinalSq && (can('voice_agent') || can('voice_call')) ? '<button class="btn" id="pBatch" title="Call several candidates of this position, one after another">Call a batch</button>' : ''}${canWork && aiBulkOn() ? '<button class="btn" id="pAiBulk" title="Prepare AI drafts for several candidates of this position, one after another">AI bulk run</button>' : ''}${canWork ? '<button class="btn" id="pShareMany" title="Send several screened candidates to the department in one message, with one comparison of all their screening answers">Share candidates with department</button>' : ''}
           <div class="pmenu"><button class="btn" id="pMenuBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="pMenuList">Position \u25be</button>
             <div class="pmenu-list" id="pMenuList" role="menu" aria-label="Position set-up and details" hidden>
               <button class="pmenu-item" role="menuitem" id="pFlow"${hidFast}>JD &amp; questions</button>${canEdit ? `<button class="pmenu-item" role="menuitem" id="pJd"${hidFast}>Choose a JD file</button><button class="pmenu-item" role="menuitem" id="pJdMake"${hidFast}>Create JD</button><button class="pmenu-item" role="menuitem" id="pQs"${hidFast}>Screening questions</button><button class="pmenu-item" role="menuitem" id="pPost"${hidFast}>Job posts</button>` : ''}
               <button class="pmenu-item" role="menuitem" id="pOpenPos">Position details${fastRoute() ? '' : ' / JD'}</button>${canEdit ? '<button class="pmenu-item pmenu-danger" role="menuitem" id="pClosePos">Close without hiring</button>' : ''}
-            </div></div></div></section>
+            </div></div></div>
+        <div class="ready-remark" id="pRemark"></div></section>
       ${closedSt ? `<div class="note warn-note">${P.line.Position_Status === 'On Hold' ? 'On hold' : 'Closed without a hire (' + esc(P.line.Position_Status) + ')'}${P.line.Closure_Reason ? ': ' + esc(P.line.Closure_Reason) : ''}. This board is read-only${P.line.Position_Status === 'On Hold' ? ' until the position is resumed' : ''}.${P.line.Position_Status === 'On Hold' && owns ? ' <button class="btn sm" id="pResume">Resume position</button>' : ''}</div>` : ''}
       <div id="pTasks"></div>
       <div class="board-tools"><button type="button" class="btn sm" id="pListToggle" aria-pressed="${f.list ? 'true' : 'false'}" title="Show the candidates as a list, or as stage columns">${f.list ? 'Show stage columns' : 'Show as a list'}</button></div>
@@ -9831,6 +9848,7 @@ async function viewPipeline(v) {
           ${furtherTag(a)}</button>`).join('') || '<p class="hint" style="padding:6px">\u2014</p>'}</section>`;
       }).join('')}</div>`}`;
     $('#pListToggle').onclick = () => { f.list = !f.list; renderBoard(); };
+    drawDayRemark($('#pRemark'), f.line);
     $$('.pcard', $('#pBody')).forEach(b => b.onclick = () => { f.cardTab = 'work'; CARD_TL.delete(b.dataset.app); openApp(P.apps.find(a => a.App_ID === b.dataset.app)); });
     menuButton($('#pMenuBtn'), $('#pMenuList'));
     $('#pOpenPos').onclick = () => positionDrawer(lineById(f.line));
