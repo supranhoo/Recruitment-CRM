@@ -95,7 +95,12 @@ function pipelineDeptFeedback_(from, to) {
   Object.keys(shared).forEach(function (app) {
     const h = { Line_ID: (appRow[app] || {}).Line_ID, App_ID: app, Recruiter: (appRow[app] || {}).Recruiter };
     if (!h.Line_ID) return;
-    days.forEach(function (d) { if (shared[app] <= d && !(closed[app] && closed[app].day <= d)) setFb(slot(d, h), 'Pending'); });
+    const ln = lines[h.Line_ID]; if (!ln) return;
+    days.forEach(function (d) {
+      if (shared[app] > d || (closed[app] && closed[app].day <= d)) return;
+      if (['Open', 'Offered'].indexOf(statusAsOf_(ln, d)) < 0) return;   // v271: a position that is closed, replaced, on hold or not needed that day is not waiting for anyone
+      setFb(slot(d, h), 'Pending');
+    });
   });
   Object.keys(out).forEach(function (k) { const g = out[k]; if (!g.fb && !g.notes.length) delete out[k]; });
   return out;
@@ -260,6 +265,7 @@ function dayData_(date, onlyRecruiter) {
     Object.keys(df).forEach(function (k) {
       const d = df[k], r = get(d.recruiter); if (!r) return;
       const l = lineById[d.line] || {};
+      if (!r.byPosition[d.line] && d.fb === 'Pending' && !d.notes.length && ['Open', 'Offered'].indexOf(statusAsOf_(l, date)) < 0) return;   // v271: waiting alone never adds a position that is not open that day
       const g = r.byPosition[d.line] = r.byPosition[d.line] || { line: d.line, mrf: d.mrf, position: String(l.Position || ''), dept: String(l.Dept || ''), grade: String(l.Grade || ''), rl: rlName_(l.Reporting_Level), remarks: [] };
       if (d.fb && !(g.feedback && g.feedback.length)) { g.feedback = [d.fb]; g.feedbackFrom = 'pipeline'; }
       d.notes.forEach(function (n) { g.remarks.push(n); });

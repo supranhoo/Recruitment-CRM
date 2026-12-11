@@ -372,6 +372,7 @@ function funnelWithPipeline_(u, filter, from, to, rows) {
       let o = firstOf[k];
       if (!o) {
         if (d.fb === 'Pending' && !d.notes.length && !single) return;
+        if (d.fb === 'Pending' && !d.notes.length && ['Open', 'Offered'].indexOf(statusAsOf_(lineOf_(d.line) || {}, d.day)) < 0) return;   // v271: no row for a closed position that only has shared CVs waiting
         o = { Entry_ID: '', Entry_Date: d.day, Line_ID: d.line, MRF_No: d.mrf, Recruiter: d.recruiter, Remarks: '', FB_From_Dept: '', derived: true, canEdit: false };
         FUNNEL_METRICS.forEach(function (m) { o[m] = 0; });
         STAGES.forEach(function (x) { o[x] = 0; });
