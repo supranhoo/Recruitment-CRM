@@ -979,8 +979,8 @@ function applyRoundResult_(u, i, app, result, by, note) {
   const label = String(i.Round_Label || 'Further round');
   update_(T.INT, i.Interview_ID, { Status: 'Held', Result: result, Result_On: new Date(), Result_By: by, Result_Note: note }, u);
   const stage = String(app.Stage), what = label + ' \u00b7 ' + result + (note ? ' \u00b7 ' + note : '');
-  if (result === 'Rejected') update_(T.APP, app.App_ID, { Status: 'Rejected', Status_Reason: 'Not selected in ' + label, Risk: '' }, u);
-  else if (result === 'Hold') update_(T.APP, app.App_ID, { Status: 'On hold', Status_Reason: 'On hold after ' + label, Risk: '' }, u);
+  if (result === 'Rejected') { update_(T.APP, app.App_ID, { Status: 'Rejected', Status_Reason: 'Not selected in ' + label, Risk: '' }, u); cancelCardInterviews_(app, 'Card rejected', u); }
+  else if (result === 'Hold') { update_(T.APP, app.App_ID, { Status: 'On hold', Status_Reason: 'On hold after ' + label, Risk: '' }, u); cancelCardInterviews_(app, 'Card put on hold', u); }
   appendHistory_(app, stage, stage, result === 'Selected' ? 'Further round: Selected' : result === 'Rejected' ? 'Rejected' : 'On hold', what, u);
   return result !== 'Selected' ? boardAfterWrite_(i.Line_ID) : null;
 }
@@ -1010,6 +1010,35 @@ function apiRecordRoundResult(id, d) {
   return withLock_(function () {
     const board = applyRoundResult_(u, i, app, result, by, note);
     return { interviews: interviewsFor_(i.Line_ID), board: board };
+  });
+}
+
+/** v272: a card that leaves Active (rejected, on hold, withdrawn, removed) ends its open interviews: every Scheduled / Panel unavailable one becomes Cancelled, with a note. Returns how many. */
+function cancelCardInterviews_(app, why, u) {
+  const appId = String(app && app.App_ID || app || ''); if (!appId) return 0;
+  let n = 0;
+  readTable_(T.INT.name, true).rows.forEach(function (i) {
+    if (String(i.App_ID) !== appId || ['Scheduled', 'Panel unavailable'].indexOf(String(i.Status)) < 0) return;
+    update_(T.INT, i.Interview_ID, { Status: 'Cancelled', Notes: (String(why || 'Card left the pipeline') + ' on ' + ymd_(new Date())).slice(0, 500) }, u); n++;
+  });
+  return n;
+}
+/** v272: Scheduled interviews whose card is not Active (what the Admin data check lists and its fix cancels). */
+function orphanInterviews_() {
+  const apps = {}; readTable_(T.APP.name, true).rows.forEach(function (a) { apps[a.App_ID] = a; });
+  return readTable_(T.INT.name, true).rows.filter(function (i) {
+    const a = apps[i.App_ID];
+    return a && ['Scheduled', 'Panel unavailable'].indexOf(String(i.Status)) >= 0 && String(a.Status) !== 'Active';
+  }).map(function (i) { return { i: i, app: apps[i.App_ID] }; });
+}
+function apiFixOrphanInterviews() {
+  const u = currentUser_(); ensureSchema_();
+  if (!can_(u, 'system')) throw new Error('Only an Admin can do this.');
+  return withLock_(function () {
+    const byApp = {}; orphanInterviews_().forEach(function (o) { byApp[o.app.App_ID] = o.app; });
+    let n = 0; Object.keys(byApp).forEach(function (k) { n += cancelCardInterviews_(byApp[k], 'Card ' + String(byApp[k].Status).toLowerCase(), u); });
+    audit_(u, T.INT.name, '(all)', 'Update', 'Status', 'Scheduled', 'Cancelled (' + n + ' interviews of cards that are not active; v272)');
+    return { cancelled: n };
   });
 }
 

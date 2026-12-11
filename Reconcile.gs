@@ -191,6 +191,7 @@ function apiReconcileRemove(appId, reason) {
   requireLineEdit_(u, app.Line_ID);
   const why = clean_(String(reason || '')).trim() || 'Removed at the switch-over check';
   update_(T.APP, appId, { Status: 'Removed', Status_Reason: why.slice(0, 200), Risk: '' }, u);
+  cancelCardInterviews_(appId, 'Card removed', u);   // v272
   appendHistory_(app, app.Stage, app.Stage, 'Removed', why, u);
   daySnapDropAll_();   // a removed card cancels its earlier credits, on earlier days too
   return apiReconcileList();
@@ -218,6 +219,7 @@ function apiUnlinkApp(appId, reason) {
   const line = lineOf_(app.Line_ID);
   if (!line) throw new Error('Position not found.');
   update_(T.APP, appId, { Status: 'Removed', Status_Reason: ('Linked in error: ' + why).slice(0, 200), Risk: '' }, u);
+  cancelCardInterviews_(appId, 'Card removed', u);   // v272
   appendHistory_(app, app.Stage, app.Stage, 'Unlinked', 'Linked in error: ' + why, u);
   const patch = { Reconciled_On: '', Reconciled_By: '', Reconcile_Note: '' };
   if (String(line.Candidate_ID) === String(app.Candidate_ID)) patch.Candidate_ID = '';

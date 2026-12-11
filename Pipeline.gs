@@ -470,6 +470,7 @@ function apiMoveStageRun_(appId, toStage, data) {
   if (fastOut) { Object.keys(fastOut.patch).forEach(function (k) { patch[k] = fastOut.patch[k]; }); if (fastOut.outcome) outcome = fastOut.outcome; }
   backWrites.forEach(function (w) { w(); });   // every check has passed: now the move back is written
   update_(T.APP, appId, patch, u);
+  if (patch.Status && patch.Status !== 'Active') cancelCardInterviews_(app, 'Card ' + String(patch.Status).toLowerCase(), u);   // v272
   appendHistory_(app, from, toStage, outcome, [data.note, fastOut && fastOut.note, roundNote].filter(function (x) { return x; }).join(' '), u);
   if (toStage === 'Offer' || toStage === 'Joined' || ti < fi) bgvTouchLine_(app.Line_ID);
   return boardAfterWrite_(app.Line_ID);
@@ -558,6 +559,7 @@ function apiSetAppStatusRun_(appId, status, reason, backoutDate) {
     const release = status === 'On hold' && atOffer && String(app.Status) === 'Active';
     const restore = status === 'Active' && atOffer && wasHold && !!ymd_(app.Offer_Date) && String(line.Offer_Sent || '').toUpperCase() !== 'YES';
     update_(T.APP, appId, patch, u);
+    if (status !== 'Active') cancelCardInterviews_(app, 'Card ' + status.toLowerCase(), u);   // v272
     if (release) {
       const mp = { Offer_Sent: 'No', Offer_Date: '', EDOJ: '' };
       if (String(line.Candidate_ID || '') === String(app.Candidate_ID)) mp.Candidate_ID = '';

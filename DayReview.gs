@@ -183,6 +183,7 @@ function dayInterviews_(date, get, lineById) {
   const byEmail = recruiterByEmail_();
   pick.forEach(function (p) {
     const i = p.i, a = apps[i.App_ID], l = lineById[i.Line_ID]; if (!a || !l) return;
+    if (p.st !== 'Held' && String(a.Status) !== 'Active') return;   // v272: a card that left Active has no interview waiting for a result
     const c = candOf(a.Candidate_ID), pre = String(i.Round) === 'HR' ? 'HR' : 'Tech';
     const result = p.further ? String(i.Result || '') : (ymd_(c[pre + '_Interview_Date']) === p.startDay ? String(c[pre + '_Result'] || '') : '');
     const endMs = ms_(i.Start) + (Number(i.Duration_Min) || 60) * 60000;
