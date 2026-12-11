@@ -259,6 +259,8 @@ function dataChecks_() {
   try {
     taskRestateRows_().filter(function (r) { return !r.resolvedNow; }).forEach(function (r) { tst.items.push({ id: r.key, label: r.mrf + ' (' + r.recruiter + ')', detail: 'Backout ' + r.backout + ', first forward move ' + r.firstForward }); });
   } catch (e) { }
+  const oi = add('int_orphan', 'Scheduled interviews on cards that are not active', 'A rejected, held, withdrawn or removed card should have no Scheduled interview (v272). An Admin can cancel them with the button.', 'MRF');
+  try { orphanInterviews_().forEach(function (o) { oi.items.push({ id: o.i.Line_ID, label: String(o.i.Interview_ID) + ' \u00b7 ' + o.i.Round, detail: 'Card ' + String(o.app.Status).toLowerCase() + ', slot ' + ymd_(o.i.Start) }); }); } catch (e) { }
   const sto = add('offer_no_holder', 'Position shows an offer but no active candidate holds it', 'Offer sent is Yes and the joining is not recorded, yet no active card is at Offer, Pre-joining or Joined (v198). Put the card back, reactivate it, or clear the offer on the position.', 'MRF');
   try {
     const live = {}; readTable_(T.APP.name).rows.forEach(function (a) { if (String(a.Status) === 'Active' && STAGES.indexOf(String(a.Stage)) >= STAGES.indexOf('Offer')) live[String(a.Line_ID)] = true; });
