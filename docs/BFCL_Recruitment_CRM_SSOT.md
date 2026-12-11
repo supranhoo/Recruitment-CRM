@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v270** (`BUILD_ID` 270, 10 Dec 2026) |
+| **Describes app version** | **v271** (`BUILD_ID` 271, 11 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -1444,6 +1444,8 @@ All times IST. Every version was published to the same fixed deployment URL. *(i
 **v270 — Today's remark on the Candidate pipeline** (no schema change; `Api.gs`, `App.html`, `Styles.html`, `Config.gs`). A "Today's remark" box sits beside the MRF/JD/Questions/Job posted strip for the selected position, so a recruiter no longer has to open My day. It reads and writes the same Daily log (`Daily_Funnel`) entry My day uses, through the new `apiGetDayRemark` and `apiSaveDayRemark`, and changes only its `Remarks` field, never the counts or the department feedback. Same rules as My day: the position's recruiter, a recruiter tagged on it, a TA Lead or the Head of HR can edit; an entry logged by someone else shows read-only; recruiters can change an entry only on the day it was saved; a split position keeps one entry per recruiter. No stage, card or filter behaviour changed.
 
 ### 2026-12-05
+
+**v271 — Daily review no longer lists positions that closed long ago** (no schema change; `DayReview.gs`, `Api.gs`, `Config.gs`). Root cause, a defect of v267: the Pipeline-derived department feedback marked **Pending** on every day from the day a CV was shared until the card was confirmed or rejected, and `dayData_` created a position row for each such day with no check that the position was still open. A card left at Shared when its position closed (joined elsewhere, closed, no vacancy) has no later history, so the closed position came back every day with "Pending" and day status Closed. Fix: Pending is counted only for days the position is Open or Offered (`statusAsOf_`); `dayData_` and the one-day list (`funnelWithPipeline_`) add no row for a position that is not open that day and has only waiting CVs. A closed position with real activity that day (a card moved, an interview, a Yes or No, remarks) still shows. No stored data changed; day snapshots are cached per build so the release cleared them. 6 checks.
 
 **v269 — The Onboarding role can be given CTC calculator access** (no schema change; `Ctc.gs`, `App.html`, `Config.gs`). The Access tab (CTC calculator → Access) offered columns for Head of HR, TA Lead and Recruiter only, and Onboarding has no CTC permission built in, so the onboarding team could not be given the calculator. `CTC_GRANT_ROLES_` now includes Onboarding, and the Access tab and Preview as list it. Nothing is on by default: the Admin ticks the permissions (use, see all saved, codes, issue, approve) for the Onboarding column and gives a reason, as for the other roles. Who may change access (Admin only), the rules, letters and approval are unchanged.
 
