@@ -790,9 +790,11 @@ function apiTaskAction(key, action, data) {
 function missedTasks_(date, recruiter) {
   const end = parseYmd_(date).getTime() + 86400000;
   const rules = {}; taskRules_().forEach(function (r) { rules[r.id] = r; });
-  const chases = {};
+  const chases = {}, lastChase = {};
   readTableFrom_(T.TACT.name, 'Created_At', addDays_(date, -30)).rows.forEach(function (a) {
-    if (String(a.Action) === 'Chased' && ms_(a.Created_At) < end) chases[a.Task_Key] = (chases[a.Task_Key] || 0) + 1;
+    if (String(a.Action) !== 'Chased' || ms_(a.Created_At) >= end) return;
+    chases[a.Task_Key] = (chases[a.Task_Key] || 0) + 1;
+    lastChase[a.Task_Key] = Math.max(lastChase[a.Task_Key] || 0, ms_(a.Created_At));
   });
   const notes = taskNotes_(end);
   const bgvDate = {}, bgvCurr = {};
@@ -804,13 +806,15 @@ function missedTasks_(date, recruiter) {
     if (String(s.Rule) === 'bgv' && bgvDate[s.Line_ID] && bgvDate[s.Line_ID] <= date) return false;
     if (String(s.Rule) === 'bgv_join' && bgvCurr[s.Line_ID] && bgvCurr[s.Line_ID] <= date) return false;
     if (recruiter && String(s.Recruiter).toLowerCase() !== recruiter.toLowerCase()) return false;
+    // v273: a Chase HOD feedback to-do chased within the day (the 24 h before the day's end) is the department's delay, not a missed chase
+    if (String(s.Rule) === 'hod_feedback' && (lastChase[s.Task_Key] || 0) >= end - 86400000) return false;
     const crit = ms_(s.Critical_At), first = ms_(s.First_Seen), res = ms_(s.Resolved_At);
     return crit && crit < end && first && first < end && (!res || res > end);
   }).map(function (s) {
     const snz = ms_(s.Snoozed_Until);
     return { key: String(s.Task_Key), notes: notes[String(s.Task_Key)] || [], recruiter: String(s.Recruiter), title: String(s.Title), context: String(s.Context), rule: String(s.Rule),
       chaseable: ['hod_feedback', 'offer_acceptance'].indexOf(String(s.Rule)) >= 0,
-      late: hoursText_((end - ms_(s.Critical_At)) / HOUR_MS_), chases: chases[s.Task_Key] || 0,
+      late: hoursText_((end - ms_(s.Critical_At)) / HOUR_MS_), chases: chases[s.Task_Key] || 0, lastChased: lastChase[s.Task_Key] ? fmt_(new Date(lastChase[s.Task_Key]), TZ, 'd MMM') : '',
       snoozed: snz && snz >= end - 86400000 ? String(s.Snooze_Reason) : '' };
   });
 }
@@ -827,7 +831,7 @@ function missedTasks_(date, recruiter) {
 function monthMissedCore_(month, tasks, missedRules, bgvStart, nowMs) {
   const p = String(month).split('-'), y = Number(p[0]), m = Number(p[1]);
   const start = Date.UTC(y, m - 1, 1) - IST_OFFSET_MS, fullEnd = Date.UTC(y, m, 1) - IST_OFFSET_MS, end = Math.min(fullEnd, nowMs);
-  const DAY = 86400000, by = {}, out = { rows: [], items: {}, carried: 0 };
+  const DAY = 86400000, by = {}, out = { rows: [], items: {}, carried: 0, waiting: 0, waitBy: {} };
   const rec = function (name) { const k = String(name || '').trim() || 'Unassigned'; return by[k] = by[k] || { recruiter: k, missed: 0, open: 0, late: 0, lateDays: 0, chased: 0, kinds: {} }; };
   tasks.forEach(function (t) {
     if (!missedRules[t.rule] || !t.critMs) return;
@@ -836,6 +840,7 @@ function monthMissedCore_(month, tasks, missedRules, bgvStart, nowMs) {
     if (bs && bs <= ymd_(new Date(t.critMs))) return;                // the start date entered is on time
     if (t.critMs < start) { if (!t.resMs || t.resMs >= start) out.carried++; return; }
     if (t.critMs >= fullEnd) return;
+    if (t.rule === 'hod_feedback' && t.lastChaseMs && t.lastChaseMs >= end - DAY && !(t.resMs && t.resMs < fullEnd)) { out.waiting++; const wk = String(t.recruiter || '').toLowerCase(); out.waitBy[wk] = (out.waitBy[wk] || 0) + 1; return; }   // v273: chased within the last day: waiting on the department
     const r = rec(t.recruiter), open = !t.resMs || t.resMs >= fullEnd, to = !open ? t.resMs : end;
     const days = Math.max(0, (to - t.critMs) / DAY);
     r.missed++; if (open) r.open++; else r.late++;
@@ -869,7 +874,7 @@ function apiMonthMissed(month, recruiter) {
   const rules = {}; taskRules_().forEach(function (r) { if (r.missed) rules[r.id] = r.title; });
   const tasks = readTable_(T.TASK.name).rows.map(function (s) {
     return { key: String(s.Task_Key), rule: String(s.Rule), recruiter: String(s.Recruiter || ''), line: String(s.Line_ID || ''), context: String(s.Title || '') + (s.Context ? ' · ' + String(s.Context) : ''),
-      firstMs: ms_(s.First_Seen), critMs: ms_(s.Critical_At), resMs: ms_(s.Resolved_At), chases: Number(s.Chase_Count) || 0 };
+      firstMs: ms_(s.First_Seen), critMs: ms_(s.Critical_At), resMs: ms_(s.Resolved_At), chases: Number(s.Chase_Count) || 0, lastChaseMs: ms_(s.Last_Chased_At) };
   });
   const bgv = { bgv: {}, bgv_join: {} };
   readTable_(T.MRF.name).rows.forEach(function (l) { if (l.BGV_Prev_Org_Date) bgv.bgv[l.Line_ID] = ymd_(l.BGV_Prev_Org_Date); if (l.BGV_Current_Org_Date) bgv.bgv_join[l.Line_ID] = ymd_(l.BGV_Current_Org_Date); });
@@ -884,7 +889,7 @@ function apiMonthMissed(month, recruiter) {
   rows.forEach(function (r) { items[r.recruiter] = (cur.items[r.recruiter] || []).slice(0, 500).map(function (i) { i.notes = notes[i.key] || []; return i; }); });
   const all = readTable_('M_Recruiters').rows.filter(function (r) { return String(r.Active) !== 'No'; }).map(function (r) { return String(r.Recruiter); });
   const none = lead && !who ? all.filter(function (n) { return !cur.rows.some(function (r) { return r.recruiter.toLowerCase() === n.toLowerCase(); }); }).length : 0;
-  return { month: String(month), prev: prev, rows: rows, items: items, carried: cur.carried, none: none, partial: idx === nowIdx,
+  return { month: String(month), prev: prev, rows: rows, items: items, carried: cur.carried, waiting: who ? (cur.waitBy[who] || 0) : cur.waiting, none: none, partial: idx === nowIdx,
     total: { missed: rows.reduce(function (s, r) { return s + r.missed; }, 0), open: rows.reduce(function (s, r) { return s + r.open; }, 0), prev: rows.reduce(function (s, r) { return s + r.prev; }, 0) } };
 }
 
