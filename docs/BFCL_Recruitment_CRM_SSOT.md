@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document version** | 1.23 (header brought to v254 on 29 Nov 2026; ADR-090 to ADR-093 and the v247 to v254 changelog entries added. Sections for v168–v246 were not re-audited: where they differ from the code, the code wins) |
-| **Describes app version** | **v273** (`BUILD_ID` 273, 11 Dec 2026) |
+| **Describes app version** | **v274** (`BUILD_ID` 274, 12 Dec 2026) |
 | **Database schema version** | **51** (Script Property `SCHEMA_V`) |
 | **Owner** | Ankit Choudhary (Admin, CRM product owner) |
 | **Business owner** | Jaspal Bhanker, Sr GM-HR (Head of HR) |
@@ -1140,6 +1140,9 @@ Rejecting, holding, withdrawing or removing a card cancels every Scheduled or Pa
 **ADR-097 — Chasing the HOD regularly is not a missed to-do** (11 Dec, user decision; v273)
 The department's delay is shown, not charged to the recruiter, while the recruiter chases at least daily. The to-do stays open and critical until the feedback arrives; only the Missed counts (Daily review, Month table) change, and only for `hod_feedback`.
 
+**ADR-098 — A candidate who left the pipeline is not a psychometric KPI miss** (12 Dec, user decision; v274)
+The Mettl KPI counts only candidates still in play (Active, On hold or joined). Rejected, withdrawn and removed cards are excluded from both sides of the ratio.
+
 **ADR-094 — The Daily log page is retired for recruiters; department feedback and remarks come from the Pipeline** (9 Dec, user decision; v266, v267)
 - Context: recruiters had to log activity in My day or the Daily log although their work happens in the Pipeline, and since the funnel start date every count was already derived from it. Only Feedback from dept and Remarks were typed.
 - Decision: (1) recruiters log in My day only; leads keep the page as Daily entries from Daily review; (2) the Pipeline's history supplies the feedback (Yes/No/Pending) and the remarks, pre-filled and editable; typed values win in the grid and the Daily review; (3) no data, save routine, count or KPI changes.
@@ -1450,6 +1453,8 @@ All times IST. Every version was published to the same fixed deployment URL. *(i
 **v270 — Today's remark on the Candidate pipeline** (no schema change; `Api.gs`, `App.html`, `Styles.html`, `Config.gs`). A "Today's remark" box sits beside the MRF/JD/Questions/Job posted strip for the selected position, so a recruiter no longer has to open My day. It reads and writes the same Daily log (`Daily_Funnel`) entry My day uses, through the new `apiGetDayRemark` and `apiSaveDayRemark`, and changes only its `Remarks` field, never the counts or the department feedback. Same rules as My day: the position's recruiter, a recruiter tagged on it, a TA Lead or the Head of HR can edit; an entry logged by someone else shows read-only; recruiters can change an entry only on the day it was saved; a split position keeps one entry per recruiter. No stage, card or filter behaviour changed.
 
 ### 2026-12-05
+
+**v274 — The Mettl KPI skips candidates whose card was rejected, withdrawn or removed** (no schema change; `Kpi.gs`, `Config.gs`). Check asked: is the psychometric to-do still triggered for withdrawn or rejected candidates? **No:** to-dos are built only from Active cards (`computeTasks_`), and an old one is resolved on the next sync. The KPI, however, read candidates by interview date and ignored the card, so a shortlisted Manager+ candidate later rejected or withdrawn without a test counted as the recruiter's miss. **Rule (user decision):** a candidate whose cards on the position are all Rejected, Withdrawn or Removed (none Active, On hold, or at Joined) is left out of the KPI numerator and denominator; reactivating the card counts them again; a candidate with no card row is counted as before. The Daily review / Month Missed counts are unchanged (the to-do was late while the card was live). See ADR-098.
 
 **v273 — A Chase HOD feedback to-do chased within the day is not Missed** (no schema change; `Tasks.gs`, `App.html`, `Config.gs`). Report: "Chase HOD feedback ... 10 days late, chased 4×" was listed under Missed although the HOD was chased on 5, 7, 9 and 10 Dec. Cause: the to-do resolves only when the card leaves Shared, and neither `missedTasks_` nor `monthMissedCore_` looked at chases. **Rule (user decision):** for `hod_feedback` only, a to-do chased within the 24 h before the end of the reviewed day (the day itself) is not Missed that day; the monthly summary leaves it out when its last chase was within the last day of the period and shows the number as "waiting on the department". Unchased or lapsed ones stay Missed; the Missed row now shows "chased N× (last d MMM)". Other rules (offer acceptance included) and the open to-do list are unchanged. See ADR-097.
 
