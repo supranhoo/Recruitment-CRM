@@ -596,10 +596,18 @@ function computeKpis_(fy) {
   lines.forEach(function (l) { lineById[l.Line_ID] = l; });
 
   // 4. Psychometric test — shortlisted Manager+ candidates without a completed or waived test.
+  // v274: a candidate whose cards on the position are all Rejected / Withdrawn / Removed (none Active, On hold or Joined) is not counted
+  const cardsBy = {};
+  readTable_(T.APP.name).rows.forEach(function (a) { (cardsBy[a.Candidate_ID] = cardsBy[a.Candidate_ID] || []).push(a); });
+  const exitedCard = function (c) {
+    const cs = (cardsBy[c.Candidate_ID] || []).filter(function (a) { return !c.Line_ID || String(a.Line_ID) === String(c.Line_ID); });
+    return cs.length > 0 && cs.every(function (a) { return ['Rejected', 'Withdrawn', 'Removed'].indexOf(String(a.Status)) >= 0 && String(a.Stage) !== 'Joined'; });
+  };
   readTable_(T.CAND.name).rows.forEach(function (c) {
     const line = lineById[c.Line_ID];
     const grade = line ? line.Grade : '';
     if (!managerPlus_(grade, c.Offered_Designation || c.Position)) return;
+    if (exitedCard(c)) return;
     const shortlisted = ymd_(c.HR_Interview_Date) || (/selected|shortlisted/i.test(String(c.Tech_Result)) ? ymd_(c.Tech_Interview_Date) : '');
     if (!shortlisted || !tracked(shortlisted.slice(0, 7))) return;
     const rec = String((line && line.Recruiter) || c.Sourced_By || 'Unassigned').trim();
