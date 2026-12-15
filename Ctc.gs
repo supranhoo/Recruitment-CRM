@@ -115,6 +115,9 @@ function ctcEngine_() {
   /** Settles Total CTC and Basic when Basic depends on the CTC (sheet: Solver blocks 1-8). */
   function settle(cfg, inp, G) {
     if (!uses(cfg, inp, 'total_ctc')) { const r0 = structure(cfg, inp, G, 0); r0.settled = true; r0.ctcUsed = r0.totalCtc; return r0; }
+    /* v276: the sheet takes Basic from the typed CTC to be (F3) and searches the Gross for it, so with a Total CTC target Basic is fixed from the
+       target: no iteration, no circle at the Bonus / PLI limit. */
+    if (inp.basis === 'total_ctc' && Number(inp.target) > 0) { const rf = structure(cfg, inp, G, Number(inp.target)); rf.settled = true; rf.ctcUsed = Number(inp.target); return rf; }
     const r1 = settleLoop(cfg, inp, G, null);
     if (r1.settled || limitOf(cfg).basis !== 'basic') return r1;
     /* v275: Bonus / PLI are tested on Basic and Basic is a share of Total CTC, which includes them: near the limit no structure is
