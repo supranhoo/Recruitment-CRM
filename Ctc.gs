@@ -66,7 +66,8 @@ function ctcEngine_() {
     if (c.kind === 'choice') {
       const code = codeOf(cfg, inp, c.flag);
       const o = (c.values || {})[code];
-      if (!o || !holds(o.when, vals, ctx, onBasic(cfg, c)) || skipped(o.unless, vals, ctx)) return 0;
+      const lim = onBasic(cfg, c);
+      if (!o || !(lim && ctx.force && ctx.force[c.id] !== undefined ? ctx.force[c.id] : holds(o.when, vals, ctx, lim)) || skipped(o.unless, vals, ctx)) return 0;   // v275: force decides a Basic-tested item before the bonus
       if (o.amount !== undefined) return rnd(Number(o.amount) || 0);
       let x = baseOf(o.base, vals, ctx) * o.pct / 100;
       if (o.cap !== undefined && o.cap !== null && o.cap !== '') x = Math.min(x, Number(o.cap));
@@ -94,8 +95,8 @@ function ctcEngine_() {
    * The structure for a Gross entry G. T is the Total CTC that Basic is taken from when Basic is a share of the
    * CTC (the sheet's F4); it is ignored otherwise.
    */
-  function structure(cfg, inp, G, T) {
-    const vals = {}, ctx = { gross: G, total_ctc: T || 0 };
+  function structure(cfg, inp, G, T, force) {
+    const vals = {}, ctx = { gross: G, total_ctc: T || 0, force: force || null };
     const bySec = {}; SECTIONS.forEach(function (s) { bySec[s] = cfg.components.filter(function (c) { return c.section === s; }); });
     let bal = null, sum = 0;
     bySec.earning.forEach(function (c) {
@@ -114,10 +115,32 @@ function ctcEngine_() {
   /** Settles Total CTC and Basic when Basic depends on the CTC (sheet: Solver blocks 1-8). */
   function settle(cfg, inp, G) {
     if (!uses(cfg, inp, 'total_ctc')) { const r0 = structure(cfg, inp, G, 0); r0.settled = true; r0.ctcUsed = r0.totalCtc; return r0; }
+    const r1 = settleLoop(cfg, inp, G, null);
+    if (r1.settled || limitOf(cfg).basis !== 'basic') return r1;
+    /* v275: Bonus / PLI are tested on Basic and Basic is a share of Total CTC, which includes them: near the limit no structure is
+       consistent (paid -> Basic above the limit -> not paid -> ...). Decide each such item on the Basic worked out before them,
+       then settle with that decision fixed, so a fixed point exists. */
+    const items = cfg.components.filter(function (c) { return c.section === 'annual' && c.kind === 'choice' && onBasic(cfg, c); });
+    const off = {}; items.forEach(function (c) { off[c.id] = false; });
+    const base = settleLoop(cfg, inp, G, off);
+    if (!base.settled) return r1;
+    const force = {}, notes = [];
+    items.forEach(function (c) {
+      const o = (c.values || {})[codeOf(cfg, inp, c.flag)];
+      if (!o || !o.when) return;
+      force[c.id] = test(base.values.basic || 0, o.when.op, Number(o.when.value));
+      if (force[c.id]) notes.push(c.label);
+    });
+    const r2 = settleLoop(cfg, inp, G, force);
+    if (!r2.settled) return r1;
+    if (notes.length) r2.limitNote = notes.join(' and ') + ' decided on Basic before ' + (notes.length > 1 ? 'them' : 'it') + ' (\u20b9' + (base.values.basic || 0) + '), so ' + (notes.length > 1 ? 'they are' : 'it is') + ' paid although Basic shows \u20b9' + (r2.values.basic || 0) + '.';
+    return r2;
+  }
+  function settleLoop(cfg, inp, G, force) {
     let T = Math.round(G * 1.15), r = null;
     const seen = {};
     for (let i = 0; i < 80; i++) {
-      r = structure(cfg, inp, G, T);
+      r = structure(cfg, inp, G, T, force);
       if (r.totalCtc === T) { r.settled = true; r.ctcUsed = T; return r; }
       if (seen[r.totalCtc]) break;
       seen[T] = true; T = r.totalCtc;
@@ -125,7 +148,7 @@ function ctcEngine_() {
     /* Rounding makes Basic and CTC flip between two values: take the one whose gap is smallest. */
     let best = null;
     for (let d = -3; d <= 3; d++) {
-      const x = structure(cfg, inp, G, T + d);
+      const x = structure(cfg, inp, G, T + d, force);
       if (!best || Math.abs(x.totalCtc - (T + d)) < Math.abs(best.totalCtc - best.ctcUsed)) { best = x; best.ctcUsed = T + d; }
     }
     best.settled = best.totalCtc === best.ctcUsed;
@@ -278,6 +301,7 @@ function ctcEngine_() {
       }
       notes.push(bs ? swapGross(e.text) : e.text);
     });
+    if (r.limitNote) notes.push(r.limitNote);   // v275
     const warnings = cfg.components.filter(function (c) { return c.kind === 'balancing' && (r.values[c.id] || 0) < 0; }).map(function (c) {
       return c.label + ' comes out negative (' + r.values[c.id] + '): the chosen allowances add up to more than this gross allows. Lower the allowances or raise the target.';
     });
