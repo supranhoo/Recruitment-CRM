@@ -20,4 +20,5 @@ A separate copy of the app with the position-first layout. It runs in its own Ap
 
 ## Status
 - Step 1 (this commit): shell and rail, Positions list, Position page (Candidates with stage bar, board and list, Readiness, Details, Hiring team, Funnel, Activity), candidate side card.
-- Next: candidate profile page and action panel; Home, Candidates, Interviews, Joining, BGV, Reports, Setup; small additions.
+- Step 2: candidate profile page (tabs Overview, Screening, Interviews, Documents, Offer and joining, BGV, Files, Timeline) with an action panel (move stage, schedule interview, follow-up, hold, reject with a fixed reason list, reactivate). Actions call the same server functions as the classic screens, so all rules and errors are the server's; stages that need more detail (screening answers, department decision, document verification) point to the classic view.
+- Next: Home, Candidates, Interviews, Joining, BGV, Reports, Setup; small additions.
