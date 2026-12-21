@@ -161,6 +161,14 @@ function bgvEnsureCases_(onlyLine) {
     if (!_rein) { _rein = {}; readTable_(T.HIST.name).rows.forEach(function (h) { if (String(h.Outcome) === 'Backout reversed') { const day = ymd_(h.Changed_At); if (day > (_rein[h.App_ID] || '')) _rein[h.App_ID] = day; } }); }
     return _rein;
   };
+  let _pc = null;   // v277: Case_ID -> day of the latest cancel made by a person (not 'system'), read only when a case would be created
+  const personCancelled_ = function () {
+    if (!_pc) { _pc = {}; readTable_(BGV_LOG_.name).rows.forEach(function (g) {
+      if (String(g.Kind) !== 'Status' || String(g.New_Status) !== 'Cancelled' || String(g.By || '').toLowerCase() === 'system') return;
+      const day = ymd_(g.At); if (day > (_pc[String(g.Case_ID)] || '')) _pc[String(g.Case_ID)] = day;
+    }); }
+    return _pc;
+  };
   const fresh = [], checks = [], logs = [];
   const setCell = function (row, col, val) { const c = sheetT.headers.indexOf(col); if (c >= 0) sheetT.sheet.getRange(row, c + 1).setValue(val); };
   const sys = 'system', now = new Date();
@@ -193,6 +201,14 @@ function bgvEnsureCases_(onlyLine) {
     const make = function (type, trigger, due, resultDue) {
       const open = (byKey[l.Line_ID + '|' + type] || []).filter(function (c) { return String(c.Status) !== 'Cancelled' && String(c.Candidate_ID || '') === cand; });
       if (open.length) return;
+      /* v277: a case that a person cancelled stays cancelled (rehire exempt from BGV, etc.): no new case for the same candidate, position and type,
+         unless the candidate came back after that cancel (a reinstated backout). The system's own cancels (backout, BGV not required) do not count. */
+      const people = (byKey[l.Line_ID + '|' + type] || []).filter(function (c) { return String(c.Status) === 'Cancelled' && String(c.Candidate_ID || '') === cand && personCancelled_()[String(c.Case_ID)]; });
+      if (people.length) {
+        const cancelDay = people.map(function (c) { return personCancelled_()[String(c.Case_ID)]; }).sort().pop();
+        const back = app ? reinstatedOn_()[app.App_ID] || '' : '';
+        if (!(back && back > cancelDay)) return;
+      }
       const legacyDate = type === BGV_TYPES_[0] ? ymd_(l.BGV_Prev_Org_Date) : ymd_(l.BGV_Current_Org_Date);
       const o = { Type: type, Line_ID: l.Line_ID, MRF_No: String(l.MRF_No || ''), App_ID: app ? app.App_ID : '', Candidate_ID: cand, Candidate_Name: names[cand] || '',
         Position: String(l.Position || ''), Grade: String(l.Grade || ''), Dept: String(l.Dept || ''), Recruiter: String(l.Recruiter || ''),
