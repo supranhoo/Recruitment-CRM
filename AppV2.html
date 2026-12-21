@@ -23,7 +23,7 @@ function dt(s) { if (!s) return '—'; const d = new Date(s + 'T00:00:00'); retu
 function fail(e) { return `<div class="err">${esc(e && e.message || e)}</div>`; }
 
 /* ---------- shell ---------- */
-const NAV = [['home', 'Home', 1], ['positions', 'Positions'], ['candidates', 'Candidates', 1], ['interviews', 'Interviews', 1], ['joining', 'Joining', 1], ['bgv', 'BGV tracker', 1], ['reports', 'Reports', 1], ['setup', 'Setup', 1]];
+const NAV = [['home', 'Home'], ['positions', 'Positions'], ['candidates', 'Candidates'], ['interviews', 'Interviews'], ['joining', 'Joining'], ['bgv', 'BGV tracker'], ['reports', 'Reports'], ['setup', 'Setup']];
 function shell(active, inner) {
   const u = (B && B.user) || {};
   return `<nav class="rail"><div class="brand"><span class="mark"></span><span><b>BFCL</b><small>Recruitment</small></span></div>` +
@@ -242,14 +242,73 @@ function actionPanel(el, d, a, lineId) {
   bind('rj', () => api('apiSetAppStatus', a.App_ID, 'Rejected', v('rs') + (v('rn') ? ' · ' + v('rn') : '')), 'Rejected');
 }
 
+/* ---------- other sections ---------- */
+const go = h => { location.hash = h; };
+function tiles(xs) { return `<div class="tiles">${xs.map(([n, l, k]) => `<div class="tile ${k || ''}"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>`; }
+function wire(sel, attr, f) { document.querySelectorAll(sel).forEach(x => x.onclick = () => f(x.dataset)); }
+async function viewHome() {
+  paint('home', '<div class="loading">Loading…</div>');
+  let t, sum, pos; try { [t, sum, pos] = await Promise.all([api('apiMyTasks'), api('apiTaskSummary').catch(() => null), loadPositions()]); } catch (e) { return paint('home', fail(e)); }
+  const open = pos.filter(p => p.Position_Status === 'Open').length, off = pos.filter(p => p.Position_Status === 'Offered').length;
+  paint('home', `<h1>Home</h1><p class="sub">Overview and your day.</p>${tiles([[open, 'Open positions'], [off, 'Offered, awaiting joining'], [t.counts.critical, 'Critical to-dos', t.counts.critical ? 'bad' : ''], [t.counts.due, 'Due to-dos', t.counts.due ? 'warn' : ''], [sum ? sum.missedYesterday : '—', 'Missed yesterday']])}
+    <div class="card" style="margin-top:14px"><h2>My day: to-dos for ${esc(t.recruiter || 'you')}</h2>${t.tasks.length ? '<table><tr><th>Level</th><th>To-do</th><th>Age</th><th></th></tr>' + t.tasks.slice(0, 80).map(k => `<tr class="go" data-line="${esc(k.line)}" data-app="${esc(k.app)}"><td><span class="chip ${k.level === 'critical' ? 'bad' : 'warn'}">${esc(k.level)}</span></td><td><b>${esc(k.title)}</b><div class="sub" style="margin:0">${esc(k.context)}</div></td><td>${esc(k.age)}</td><td>${k.app ? 'Open candidate' : 'Open position'} ›</td></tr>`).join('') + '</table>' : '<div class="empty">Nothing due. 🎉</div>'}</div>`);
+  wire('tr.go', 0, d => go(d.app ? `#/candidate/${d.line}/${d.app}/overview` : `#/position/${d.line}/candidates`));
+}
+async function viewCandidates() {
+  paint('candidates', '<div class="loading">Loading candidates…</div>');
+  let rows; try { rows = S.cands || (S.cands = await api('apiListCandidates')); } catch (e) { return paint('candidates', fail(e)); }
+  paint('candidates', `<h1>Candidates</h1><p class="sub">Everyone in the database. <span id="cc"></span></p><div class="bar"><input type="search" id="cq2" placeholder="Search name, mobile, email, position" size="40" value="${esc(S.cq || '')}"><label><input type="checkbox" id="cj"> only joined</label></div><div id="cl"></div>`);
+  const draw = () => {
+    const q = (S.cq || '').toLowerCase(), j = $('#cj').checked;
+    const f = rows.filter(r => (!j || r.DOJ) && (!q || (r.Name + ' ' + r.Mobile + ' ' + r.Email + ' ' + r.Position).toLowerCase().includes(q)));
+    $('#cc').textContent = f.length + ' of ' + rows.length + (f.length > 200 ? ' (first 200 shown)' : '');
+    $('#cl').innerHTML = f.length ? '<table><tr><th>Name</th><th>Position</th><th>Experience</th><th>Technical</th><th>HR</th><th>Joined</th></tr>' + f.slice(0, 200).map(r => `<tr class="${r.Line_ID ? 'go' : ''}" data-line="${esc(r.Line_ID)}"><td><b>${esc(r.Name)}</b><div class="sub" style="margin:0">${esc(r.Mobile)}</div></td><td>${esc(r.Position)}<div class="sub" style="margin:0">${esc(r.Dept)}</div></td><td>${esc(r.Relevant_Experience)}</td><td>${esc(r.Tech_Result || '—')}</td><td>${esc(r.HR_Result || '—')}</td><td>${dt(r.DOJ)}</td></tr>`).join('') + '</table>' : '<div class="empty">No candidates match.</div>';
+    wire('#cl tr.go', 0, d => go('#/position/' + d.line + '/candidates'));
+  };
+  $('#cq2').oninput = e => { S.cq = e.target.value; draw(); }; $('#cj').onchange = draw; draw();
+}
+async function viewInterviews() {
+  paint('interviews', '<div class="loading">Loading interviews…</div>');
+  let r; try { r = await api('apiV2Interviews'); } catch (e) { return paint('interviews', fail(e)); }
+  const days = {}; r.rows.forEach(i => (days[i.day] = days[i.day] || []).push(i));
+  const keys = Object.keys(days).sort(); const up = keys.filter(k => k >= r.today), past = keys.filter(k => k < r.today).reverse();
+  const blk = k => `<div class="card" style="margin-bottom:10px"><h2>${k === r.today ? 'Today · ' : ''}${dt(k)} <span class="chip">${days[k].length}</span></h2><table>${days[k].map(i => `<tr class="go" data-line="${esc(i.line)}" data-app="${esc(i.app)}"><td style="width:60px">${esc(i.time)}</td><td><b>${esc(i.name)}</b><div class="sub" style="margin:0">${esc(i.position)} · ${esc(i.round)}</div></td><td>${esc(i.mode)}</td><td>${esc(i.panel)}</td><td>${chipFor(i.result || i.status)}</td></tr>`).join('')}</table></div>`;
+  paint('interviews', `<h1>Interviews</h1><p class="sub">Next 45 days and the last 14.</p><h2>Upcoming</h2>${up.map(blk).join('') || '<div class="empty">No upcoming interviews.</div>'}<h2 style="margin-top:18px">Recent</h2>${past.map(blk).join('') || '<div class="empty">None.</div>'}`);
+  wire('tr.go', 0, d => go(`#/candidate/${d.line}/${d.app}/interviews`));
+}
+async function viewJoining() {
+  paint('joining', '<div class="loading">Loading…</div>');
+  let r; try { r = await api('apiV2Joining'); } catch (e) { return paint('joining', fail(e)); }
+  const grp = (t, st) => { const xs = r.rows.filter(x => st.includes(x.stage)); return `<div class="card" style="margin-bottom:12px"><h2>${t} <span class="chip">${xs.length}</span></h2>${xs.length ? '<table><tr><th>Candidate</th><th>Position</th><th>Offer</th><th>Expected joining</th><th>Joined</th><th>Recruiter</th></tr>' + xs.map(x => `<tr class="go" data-line="${esc(x.line)}" data-app="${esc(x.app)}"><td><b>${esc(x.name)}</b></td><td>${esc(x.position)}<div class="sub" style="margin:0">${esc(x.dept)}</div></td><td>${dt(x.offerDate)}</td><td>${dt(x.edoj)}</td><td>${dt(x.doj)}</td><td>${esc(x.recruiter)}</td></tr>`).join('') + '</table>' : '<div class="empty">None.</div>'}</div>`; };
+  paint('joining', `<h1>Joining</h1><p class="sub">Offers released, candidates in pre-joining, and recent joiners.</p>${grp('Offer released', ['Offer'])}${grp('Pre-joining', ['Prejoin'])}${grp('Joined in the last 45 days', ['Joined'])}`);
+  wire('tr.go', 0, d => go(`#/candidate/${d.line}/${d.app}/offer`));
+}
+async function viewBgv() {
+  paint('bgv', '<div class="loading">Loading BGV…</div>');
+  let r; try { r = await api('apiBgvList'); } catch (e) { return paint('bgv', fail(e)); }
+  const a = r.all, st = S.bgvf || (S.bgvf = { s: 'open', q: '' });
+  paint('bgv', `<h1>BGV tracker</h1><p class="sub">Background verification cases. Working on a case (status, checks, decisions) is done in the classic view for now.</p>${tiles([[a.open, 'Open'], [a.red, 'Red', a.red ? 'bad' : ''], [a.amber, 'Amber', a.amber ? 'warn' : ''], [a.toStart, 'To start'], [a.inProgress, 'In progress'], [a.toReview, 'To review'], [a.closedMonth, 'Closed this month']])}
+    <div class="bar"><input type="search" id="bq" placeholder="Search candidate, position, case" value="${esc(st.q)}" size="34"><select id="bs"><option value="open" ${st.s === 'open' ? 'selected' : ''}>Open cases</option><option value="mine" ${st.s === 'mine' ? 'selected' : ''}>Mine</option><option value="all" ${st.s === 'all' ? 'selected' : ''}>All</option></select><a class="btn" href="${classic()}">Open the full tracker ↗</a></div><div id="bl"></div>`);
+  const draw = () => { const q = st.q.toLowerCase(); const f = r.rows.filter(x => (st.s === 'all' || (st.s === 'mine' ? x.mine : (!['Closed', 'Cancelled'].includes(x.status) && !x.na))) && (!q || (x.candidate + ' ' + x.position + ' ' + x.id + ' ' + x.mrf).toLowerCase().includes(q)));
+    $('#bl').innerHTML = f.length ? '<table><tr><th>Case</th><th>Candidate</th><th>Type</th><th>Status</th><th>Due</th><th>RAG</th><th>Recruiter</th></tr>' + f.slice(0, 250).map(x => `<tr class="go" data-line="${esc(x.line)}" data-app="${esc(x.app)}"><td>${esc(x.id)}</td><td><b>${esc(x.candidate)}</b><div class="sub" style="margin:0">${esc(x.position)}</div></td><td>${esc(x.type)}</td><td>${chipFor(x.status)}</td><td>${dt(x.due)}</td><td><span class="chip ${x.rag === 'Red' ? 'bad' : x.rag === 'Amber' ? 'warn' : 'ok'}">${esc(x.rag)}</span></td><td>${esc(x.recruiter)}</td></tr>`).join('') + '</table>' : '<div class="empty">No cases.</div>';
+    wire('#bl tr.go', 0, d => d.app ? go(`#/candidate/${d.line}/${d.app}/bgv`) : go('#/position/' + d.line + '/candidates')); };
+  $('#bq').oninput = e => { st.q = e.target.value; draw(); }; $('#bs').onchange = e => { st.s = e.target.value; draw(); }; draw();
+}
+function viewLinks(key, title, intro, items) {
+  paint(key, `<h1>${title}</h1><p class="sub">${intro}</p><div class="cards">${items.map(([n, d]) => `<a class="card lk" href="${classic()}"><b>${esc(n)} ↗</b><div class="sub" style="margin:4px 0 0">${esc(d)}</div></a>`).join('')}</div><p class="sub" style="margin-top:14px">These screens are unchanged from the classic app and open there. They are not rebuilt in the new layout yet.</p>`);
+}
+const viewReports = () => viewLinks('reports', 'Reports', 'Pipeline, TAT, KPI and funnel reports.', [['Daily review', 'Day-by-day recruiter review'], ['Funnel and daily log', 'CVs, interviews, offers by recruiter'], ['KPI', 'Recruiter and team KPI by month and year'], ['TAT and positions report', 'Turnaround and closures'], ['BGV reports', 'Case ageing and outcomes'], ['Offer, no-show and source reports', 'Planned for this layout']]);
+const viewSetup = () => viewLinks('setup', 'Setup', 'Masters, rules and administration.', [['CTC calculator', 'Structure, rules and approvals'], ['JD Master', 'Job description library'], ['Interview panel', 'Panel members'], ['TAT rules and exemptions', 'Standard turnaround and exemptions'], ['Users and roles', 'Access control'], ['Admin and data checks', 'Data checks, tools, imports']]);
+
 /* ---------- router ---------- */
 function route() {
   $('#side').hidden = true; $('#scrim').hidden = true;
-  const h = (location.hash || '#/positions').replace(/^#\/?/, '').split('/');
+  const h = (location.hash || '#/home').replace(/^#\/?/, '').split('/');
   if (!B) { paint('positions', fail('Could not start: you may not have access, or the page needs to be reloaded.')); return; }
   if (h[0] === 'candidate' && h[1] && h[2]) return viewCandidate(decodeURIComponent(h[1]), decodeURIComponent(h[2]), h[3]);
   if (h[0] === 'position' && h[1]) return viewPosition(decodeURIComponent(h[1]), h[2]);
-  return viewPositions();
+  const v = { home: viewHome, candidates: viewCandidates, interviews: viewInterviews, joining: viewJoining, bgv: viewBgv, reports: viewReports, setup: viewSetup }[h[0]];
+  return v ? v() : viewPositions();
 }
 window.addEventListener('hashchange', route);
 route();

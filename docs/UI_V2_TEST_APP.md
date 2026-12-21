@@ -21,4 +21,5 @@ A separate copy of the app with the position-first layout. It runs in its own Ap
 ## Status
 - Step 1 (this commit): shell and rail, Positions list, Position page (Candidates with stage bar, board and list, Readiness, Details, Hiring team, Funnel, Activity), candidate side card.
 - Step 2: candidate profile page (tabs Overview, Screening, Interviews, Documents, Offer and joining, BGV, Files, Timeline) with an action panel (move stage, schedule interview, follow-up, hold, reject with a fixed reason list, reactivate). Actions call the same server functions as the classic screens, so all rules and errors are the server's; stages that need more detail (screening answers, department decision, document verification) point to the classic view.
-- Next: Home, Candidates, Interviews, Joining, BGV, Reports, Setup; small additions.
+- Step 3: Home (tiles and My day to-dos), Candidates (search), Interviews (upcoming and recent), Joining (offer, pre-joining, recent joiners), BGV tracker (tiles and case list), Reports and Setup (landing pages that open the classic screens). Two read-only server lists were added in `V2Api.gs` (`apiV2Interviews`, `apiV2Joining`).
+- Not yet: BGV case work and the reports/setup screens in the new layout; the small additions (tags and notes, scorecards, bulk reject/hold, offer/no-show/source reports).
