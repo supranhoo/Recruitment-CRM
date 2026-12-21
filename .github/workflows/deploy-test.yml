@@ -1,0 +1,45 @@
+# Pushes the current BRANCH to the separate TEST Apps Script project (new layout on a copy of the database).
+# Manual only (Actions -> "Deploy TEST app" -> Run workflow, pick the branch). It refuses to run from main
+# and never touches the live project: it writes its own .clasp.json from the test variables below.
+# Put these in the GitHub Environment "test-ui" (Settings -> Environments):
+#   secret   CLASPRC_JSON                 ~/.clasprc.json after `clasp login` with the account that owns the TEST project
+#   variable TEST_SCRIPT_ID               the TEST project's Script ID
+#   variable TEST_DEPLOYMENT_ID           the TEST project's web-app deployment id
+name: Deploy TEST app
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: test-ui
+    steps:
+      - name: Never from main
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then echo "::error::Run this from the test branch, not main."; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax gate
+        run: |
+          set -e; mkdir -p "$RUNNER_TEMP/chk"
+          for f in *.gs; do cp "$f" "$RUNNER_TEMP/chk/${f%.gs}.js"; node --check "$RUNNER_TEMP/chk/${f%.gs}.js"; done
+          node -e 'const fs=require("fs");const s=fs.readFileSync("AppV2.html","utf8");fs.writeFileSync(process.env.RUNNER_TEMP+"/chk/appv2.js",s.split("<script>")[1].split("</script>")[0])'
+          node --check "$RUNNER_TEMP/chk/appv2.js"
+      - name: Push to the TEST project
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          TEST_SCRIPT_ID: ${{ vars.TEST_SCRIPT_ID }}
+          TEST_DEPLOYMENT_ID: ${{ vars.TEST_DEPLOYMENT_ID }}
+        run: |
+          set -e
+          [ -n "$TEST_SCRIPT_ID" ] && [ -n "$TEST_DEPLOYMENT_ID" ] && [ -n "$CLASPRC_JSON" ] || { echo "::error::Set CLASPRC_JSON, TEST_SCRIPT_ID and TEST_DEPLOYMENT_ID in the test-ui environment."; exit 1; }
+          if [ "$TEST_SCRIPT_ID" = "122O8qTkAJrxOf9VFA6ETHArMe-t3w3wnMB0eZQD9cazv2u9zO28I6xNI" ]; then echo "::error::TEST_SCRIPT_ID is the LIVE script. Stopping."; exit 1; fi
+          npm i -g @google/clasp@2 >/dev/null
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '{"scriptId":"%s","rootDir":"."}' "$TEST_SCRIPT_ID" > .clasp.json
+          clasp push -f
+          clasp deploy -i "$TEST_DEPLOYMENT_ID" -d "test ${GITHUB_SHA::7}"

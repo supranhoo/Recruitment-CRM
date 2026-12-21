@@ -1,0 +1,161 @@
+<script>
+/* BFCL Recruitment CRM — new position-first layout (TEST COPY). Reuses the server api* functions unchanged. */
+(function () {
+'use strict';
+const B = window.BOOT || null;
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const STAGES = ['Sourced', 'Screened', 'Shared', 'Confirmed', 'Technical', 'HR', 'Docs', 'Offer', 'Prejoin', 'Joined', 'Onboarded'];
+const SNAME = { Sourced: 'CV received', Screened: 'Screened', Shared: 'Shared with dept', Confirmed: 'Dept confirmed', Technical: 'Technical', HR: 'HR', Docs: 'Documents', Offer: 'Offer', Prejoin: 'Pre-joining', Joined: 'Joined', Onboarded: 'Onboarded' };
+const classic = (h) => (window.WEB_URL || '') + '?ui=v1' + (h ? '#' + h : '');
+const S = { positions: null, cache: {}, show: { closed: false }, view: 'board', stage: '', q: '' };
+
+function api(fn, ...args) {
+  return new Promise((res, rej) => {
+    if (!window.google || !google.script) return rej(new Error('Open this page from the web app link.'));
+    const r = google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(new Error(e && e.message || String(e))));
+    r[fn].apply(r, args);
+  });
+}
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 2600); }
+function chipFor(s) { s = String(s || ''); const k = /open/i.test(s) ? 'info' : /offer/i.test(s) ? 'warn' : /closed|joined/i.test(s) ? 'ok' : /hold|no vac|not need|removed|replaced/i.test(s) ? 'bad' : ''; return `<span class="chip ${k}">${esc(s || '—')}</span>`; }
+function dt(s) { if (!s) return '—'; const d = new Date(s + 'T00:00:00'); return isNaN(d) ? esc(s) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+function fail(e) { return `<div class="err">${esc(e && e.message || e)}</div>`; }
+
+/* ---------- shell ---------- */
+const NAV = [['home', 'Home', 1], ['positions', 'Positions'], ['candidates', 'Candidates', 1], ['interviews', 'Interviews', 1], ['joining', 'Joining', 1], ['bgv', 'BGV tracker', 1], ['reports', 'Reports', 1], ['setup', 'Setup', 1]];
+function shell(active, inner) {
+  const u = (B && B.user) || {};
+  return `<nav class="rail"><div class="brand"><span class="mark"></span><span><b>BFCL</b><small>Recruitment</small></span></div>` +
+    NAV.map(([k, l, c]) => c ? `<a class="nav" href="${classic()}" title="Not in the new layout yet: opens the classic screen">${l} ↗</a>` : `<a class="nav ${active === k ? 'on' : ''}" href="#/${k}">${l}</a>`).join('') +
+    `<div class="grp">Classic app</div><a class="nav" href="${classic()}">Open classic view ↗</a>` +
+    `<div class="me">${esc(u.name || u.email || '')}<br>${esc(u.role || '')}</div></nav><main class="main" id="main">${inner}</main>`;
+}
+function paint(active, inner) { $('#app').innerHTML = shell(active, inner); }
+
+/* ---------- positions list ---------- */
+async function loadPositions(force) {
+  if (S.positions && !force) return S.positions;
+  S.positions = await api('apiListPositions'); return S.positions;
+}
+async function viewPositions() {
+  paint('positions', '<div class="loading">Loading positions…</div>');
+  let rows; try { rows = await loadPositions(); } catch (e) { return paint('positions', fail(e)); }
+  const st = S.pf || (S.pf = { q: '', status: 'Open', dept: '', rec: '' });
+  const uniq = k => [...new Set(rows.map(r => String(r[k] || '')).filter(Boolean))].sort();
+  const stats = ['Open', 'Offered', 'Closed', 'On Hold', 'No Vacancy', 'Not Needed', 'Replaced'];
+  const draw = () => {
+    const q = st.q.toLowerCase();
+    const f = rows.filter(r => (!st.status || r.Position_Status === st.status || (st.status === 'Open' && !r.Position_Status)) && (!st.dept || r.Dept === st.dept) && (!st.rec || r.Recruiter === st.rec)
+      && (!q || (r.Position + ' ' + r.MRF_No + ' ' + r.Line_ID + ' ' + r.Dept + ' ' + r.Recruiter).toLowerCase().includes(q)));
+    $('#plist').innerHTML = f.length ? `<table><tr><th>Position</th><th>MRF</th><th>Department</th><th>Recruiter</th><th>Status</th><th>TAT</th></tr>` + f.map(r =>
+      `<tr class="go" data-id="${esc(r.Line_ID)}"><td><b>${esc(r.Position)}</b><div class="sub" style="margin:0">${esc(r.Designation || '')}</div></td><td>${esc(r.MRF_No)}<div class="sub" style="margin:0">${esc(r.Line_ID)}</div></td><td>${esc(r.Dept)}</td><td>${esc(r.Recruiter || '—')}</td><td>${chipFor(r.Position_Status)}</td><td>${r.Days_Taken !== '' && r.Days_Taken != null ? esc(r.Days_Taken) + ' / ' + esc(r.Final_TAT || '—') + ' d' : '—'}</td></tr>`).join('') + '</table>' : '<div class="empty">No positions match.</div>';
+    $('#pcount').textContent = f.length + ' of ' + rows.length;
+    document.querySelectorAll('#plist tr.go').forEach(tr => tr.onclick = () => { location.hash = '#/position/' + tr.dataset.id + '/candidates'; });
+  };
+  paint('positions', `<h1>Positions</h1><p class="sub">Every vacancy. Open one to see its candidates, readiness, team and funnel. <span id="pcount"></span></p>
+    <div class="bar"><input type="search" id="pq" placeholder="Search position, MRF, department, recruiter" size="38" value="${esc(st.q)}">
+    <select id="ps"><option value="">All statuses</option>${stats.map(s => `<option ${st.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    <select id="pd"><option value="">All departments</option>${uniq('Dept').map(s => `<option ${st.dept === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+    <select id="pr"><option value="">All recruiters</option>${uniq('Recruiter').map(s => `<option ${st.rec === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div><div id="plist"></div>`);
+  $('#pq').oninput = e => { st.q = e.target.value; draw(); }; $('#ps').onchange = e => { st.status = e.target.value; draw(); };
+  $('#pd').onchange = e => { st.dept = e.target.value; draw(); }; $('#pr').onchange = e => { st.rec = e.target.value; draw(); };
+  draw();
+}
+
+/* ---------- position page ---------- */
+const PTABS = [['candidates', 'Candidates'], ['readiness', 'Readiness'], ['details', 'Details'], ['team', 'Hiring team and panel'], ['funnel', 'Funnel'], ['activity', 'Documents and activity']];
+async function viewPosition(id, tab) {
+  tab = tab || 'candidates';
+  paint('positions', '<div class="loading">Loading position…</div>');
+  let d; try { d = S.cache[id] && Date.now() - S.cache[id].t < 20000 ? S.cache[id].d : (await api('apiPipeline', id)); S.cache[id] = { d, t: Date.now() }; } catch (e) { return paint('positions', fail(e)); }
+  const l = d.line, apps = d.apps || [];
+  const head = `<div class="crumb"><a href="#/positions">Positions</a> › ${esc(l.MRF_No || l.Line_ID)}</div>
+    <div class="head"><div><h1>${esc(l.Position)}</h1><div class="meta">${chipFor(l.Position_Status)}<span class="chip">${esc(l.Dept)}</span><span class="chip">MRF ${esc(l.MRF_No)}</span><span class="chip">${esc(l.Line_ID)}</span><span class="chip">${esc(l.Recruiter || 'No recruiter')}</span><span class="chip">${apps.filter(a => a.Status === 'Active').length} active candidates</span></div></div>
+    <div><a class="btn" href="${classic('/pipeline/' + id)}">Open in classic view ↗</a></div></div>
+    <div class="tabs">${PTABS.map(([k, n]) => `<a href="#/position/${id}/${k}" class="${k === tab ? 'on' : ''}">${n}</a>`).join('')}</div><div id="tabbody"></div>`;
+  paint('positions', head);
+  const body = $('#tabbody');
+  ({ candidates: tCands, readiness: tReady, details: tDetails, team: tTeam, funnel: tFunnel, activity: tActivity }[tab] || tCands)(body, d, id);
+}
+function stageOf(a) { return STAGES.includes(a.Stage) ? a.Stage : 'Sourced'; }
+function cardHtml(a) { const c = a.cand || {}; return `<div class="cc" data-app="${esc(a.App_ID)}"><div class="n">${esc(c.name || a.Candidate_ID)}</div><div class="s">${esc(c.designation || '')}${c.exp ? ' · ' + esc(c.exp) + ' y' : ''}</div><div class="s">${esc(a.Status !== 'Active' ? a.Status : (a.Owner || ''))}${a.Stage_Since ? ' · since ' + dt(String(a.Stage_Since).slice(0, 10)) : ''}</div></div>`; }
+function tCands(el, d, id) {
+  const all = d.apps || [];
+  const shown = all.filter(a => S.show.closed || a.Status === 'Active');
+  const counts = {}; shown.forEach(a => counts[stageOf(a)] = (counts[stageOf(a)] || 0) + 1);
+  const q = S.q.toLowerCase();
+  const list = shown.filter(a => (!S.stage || stageOf(a) === S.stage) && (!q || String((a.cand || {}).name + ' ' + (a.cand || {}).mobile).toLowerCase().includes(q)));
+  el.innerHTML = `<div class="stages">${STAGES.map(s => `<div class="stg ${S.stage === s ? 'on' : ''}" data-s="${s}"><b>${counts[s] || 0}</b><span>${SNAME[s]}</span></div>`).join('')}</div>
+    <div class="bar"><input type="search" id="cq" placeholder="Search candidate name or mobile" value="${esc(S.q)}" size="30">
+    <button id="vb" class="${S.view === 'board' ? 'pri' : ''}">Board</button><button id="vl" class="${S.view === 'list' ? 'pri' : ''}">List</button>
+    <label><input type="checkbox" id="cz" ${S.show.closed ? 'checked' : ''}> show rejected, on hold and withdrawn</label>${S.stage ? '<button id="cs">Clear stage filter ✕</button>' : ''}</div><div id="cbody"></div>`;
+  const cb = $('#cbody');
+  if (!list.length) cb.innerHTML = '<div class="empty">No candidates here.</div>';
+  else if (S.view === 'board') cb.innerHTML = '<div class="board">' + STAGES.filter(s => !S.stage || s === S.stage).map(s => { const xs = list.filter(a => stageOf(a) === s); return xs.length || !S.stage ? `<div class="col"><h3>${SNAME[s]} · ${xs.length}</h3>${xs.map(cardHtml).join('')}</div>` : ''; }).join('') + '</div>';
+  else cb.innerHTML = '<table><tr><th>Candidate</th><th>Stage</th><th>Status</th><th>Since</th><th>Owner</th></tr>' + list.map(a => { const c = a.cand || {}; return `<tr class="go cc2" data-app="${esc(a.App_ID)}"><td><b>${esc(c.name)}</b><div class="sub" style="margin:0">${esc(c.designation || '')}</div></td><td>${SNAME[stageOf(a)]}</td><td>${chipFor(a.Status)}</td><td>${dt(String(a.Stage_Since || '').slice(0, 10))}</td><td>${esc(a.owner || '')}</td></tr>`; }).join('') + '</table>';
+  const re = () => tCands(el, d, id);
+  el.querySelectorAll('.stg').forEach(x => x.onclick = () => { S.stage = S.stage === x.dataset.s ? '' : x.dataset.s; re(); });
+  $('#cq').oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; re(); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); };
+  $('#vb').onclick = () => { S.view = 'board'; re(); }; $('#vl').onclick = () => { S.view = 'list'; re(); };
+  $('#cz').onchange = e => { S.show.closed = e.target.checked; re(); }; const cs = $('#cs'); if (cs) cs.onclick = () => { S.stage = ''; re(); };
+  el.querySelectorAll('[data-app]').forEach(x => x.onclick = () => openCard(d, x.dataset.app, id));
+}
+function openCard(d, appId, lineId) {
+  const a = (d.apps || []).find(x => x.App_ID === appId); if (!a) return; const c = a.cand || {};
+  const s = $('#side'); s.hidden = false; $('#scrim').hidden = false;
+  const close = () => { s.hidden = true; $('#scrim').hidden = true; }; $('#scrim').onclick = close;
+  s.innerHTML = `<div class="head"><div><h2>${esc(c.name)}</h2><div class="sub">${esc(c.designation || '')}</div></div><button id="sx">✕</button></div>
+    <div class="meta">${chipFor(a.Status)}<span class="chip info">${SNAME[stageOf(a)]}</span></div>
+    <div class="grid" style="margin-top:12px"><div class="kv"><label>Mobile</label><div>${esc(c.mobile || '—')}</div></div><div class="kv"><label>Email</label><div>${esc(c.email || '—')}</div></div>
+    <div class="kv"><label>Experience</label><div>${esc(c.exp || '—')}</div></div><div class="kv"><label>Current CTC</label><div>${esc(c.ctc || '—')}</div></div>
+    <div class="kv"><label>Technical</label><div>${esc(c.tech || '—')}</div></div><div class="kv"><label>HR</label><div>${esc(c.hr || '—')}</div></div></div>
+    <h2 style="margin-top:16px">History</h2>${(a.history || []).length ? a.history.slice().reverse().map(h => `<div class="step done"><i>✓</i><div><b>${esc(h.from || 'New')} → ${esc(h.to)}</b> ${h.outcome ? chipFor(h.outcome) : ''}<div class="sub" style="margin:0">${esc(h.at)} · ${esc(h.who || h.by)}${h.note ? ' · ' + esc(h.note) : ''}</div></div></div>`).join('') : '<div class="empty">No history yet.</div>'}
+    <p style="margin-top:16px"><a class="btn pri" href="${classic('/pipeline/' + lineId)}">Move, schedule or reject in the classic view ↗</a></p><p class="sub">The full candidate profile page and the action panel arrive in the next step.</p>`;
+  $('#sx').onclick = close;
+}
+function kv(l, v) { return `<div class="kv"><label>${esc(l)}</label><div>${v == null || v === '' ? '—' : v}</div></div>`; }
+function tReady(el, d) {
+  const l = d.line, p = d.docs || {}, posts = d.posts || [];
+  const step = (n, ok, t, sub) => `<div class="step ${ok ? 'done' : ''}"><i>${ok ? '✓' : n}</i><div><b>${t}</b><div class="sub" style="margin:0">${sub}</div></div></div>`;
+  el.innerHTML = `<div class="card"><h2>Ready to advertise?</h2>
+    ${step(1, /approved/i.test(l.Approval_Status || ''), 'MRF approved', esc(l.Approval_Status || 'Not recorded') + (l.Approved_On ? ' on ' + dt(l.Approved_On) : ''))}
+    ${step(2, !!p.jdFinal, 'Job description', p.jdFinal ? 'Final version ' + p.jdFinalVersion + ' confirmed' : 'Status: ' + esc(p.jdStatus || 'None'))}
+    ${step(3, !!p.sqFinal, 'Screening questions', p.sqFinal ? p.sqCount + ' questions, final version ' + p.sqFinalVersion : 'Status: ' + esc(p.sqStatus || 'None'))}
+    ${step(4, posts.length > 0, 'Job posts', posts.length ? posts.length + ' posted' : 'None yet')}</div>
+    <p class="sub" style="margin-top:12px">Editing the JD, questions and posts is done in the classic view for now.</p>`;
+}
+function tDetails(el, d) {
+  const l = d.line;
+  el.innerHTML = `<div class="card"><div class="grid">${[['Position', l.Position], ['Designation', l.Designation], ['Department', l.Dept], ['Grade', l.Grade], ['Vacancies', l.No_Of_Positions], ['Receipt date', dt(l.Receipt_Date)], ['Budget CTC', l.Budget_CTC], ['Vacancy reason', l.Vacancy_Reason], ['Hiring route', l.Hiring_Route], ['Reporting level', l.Reporting_Level], ['Notice period (days)', l.Notice_Period_Days], ['Offer sent', l.Offer_Sent], ['Offer date', dt(l.Offer_Date)], ['Expected DOJ', dt(l.EDOJ)], ['Actual DOJ', dt(l.Actual_DOJ)], ['Remarks', esc(l.Remarks)]].map(([a, b]) => kv(a, typeof b === 'string' && /^<|^\d{1,2} \w{3}/.test(b) ? b : esc(b))).join('')}</div></div>`;
+}
+function tTeam(el, d) {
+  const l = d.line, h = d.hod || {};
+  el.innerHTML = `<div class="card"><div class="grid">${kv('Recruiter', esc(l.Recruiter))}${kv('Also tagged', esc((l.Tagged || []).join(', ')))}${kv('Head of department', esc(h.name))}${kv('Technical panel', esc(l.Tech_Panel))}${kv('Final panel', esc(l.Final_Panel))}</div></div>`;
+}
+async function tFunnel(el, d, id) {
+  el.innerHTML = '<div class="loading">Loading funnel…</div>';
+  try { const f = await api('apiPositionFunnel', id); const max = Math.max(1, ...f.stages.map(s => s.reached));
+    el.innerHTML = `<div class="card"><h2>Funnel</h2><p class="sub">CVs received: <b>${f.received.total}</b> · candidates: ${f.candidates} · active ${f.active} · rejected ${f.rejected} · on hold ${f.onHold} · withdrawn ${f.withdrawn}</p>` +
+      f.stages.map(s => `<div style="display:flex;gap:10px;align-items:center;margin:5px 0"><div style="width:130px">${SNAME[s.stage]}</div><div style="flex:1;background:#EEF2F7;border-radius:4px"><div style="height:16px;border-radius:4px;background:var(--navy2);width:${Math.round(s.reached / max * 100)}%"></div></div><div style="width:90px;text-align:right"><b>${s.reached}</b> <span class="sub">(${s.at} now)</span></div></div>`).join('') + '</div>';
+  } catch (e) { el.innerHTML = fail(e); }
+}
+function tActivity(el, d) {
+  const ev = []; (d.apps || []).forEach(a => (a.history || []).forEach(h => ev.push({ ms: h.ms || 0, t: h.at, who: h.who || h.by, txt: `${(a.cand || {}).name || a.Candidate_ID}: ${h.from || 'New'} → ${h.to}${h.outcome ? ' (' + h.outcome + ')' : ''}${h.note ? ' · ' + h.note : ''}` })));
+  ev.sort((a, b) => b.ms - a.ms);
+  el.innerHTML = `<div class="card"><h2>Recent activity</h2>${ev.slice(0, 60).map(e => `<div class="step done"><i>•</i><div>${esc(e.txt)}<div class="sub" style="margin:0">${esc(e.t)} · ${esc(e.who)}</div></div></div>`).join('') || '<div class="empty">No activity yet.</div>'}</div>
+    <p class="sub" style="margin-top:12px">JD and screening-question documents are managed in the classic view for now.</p>`;
+}
+
+/* ---------- router ---------- */
+function route() {
+  $('#side').hidden = true; $('#scrim').hidden = true;
+  const h = (location.hash || '#/positions').replace(/^#\/?/, '').split('/');
+  if (!B) { paint('positions', fail('Could not start: you may not have access, or the page needs to be reloaded.')); return; }
+  if (h[0] === 'position' && h[1]) return viewPosition(decodeURIComponent(h[1]), h[2]);
+  return viewPositions();
+}
+window.addEventListener('hashchange', route);
+route();
+})();
+</script>

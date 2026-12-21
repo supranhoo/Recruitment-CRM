@@ -468,6 +468,7 @@ function voiceDndProvider_(phone, cfg) { return false; }
  * outbound_id / call_id / uuid is kept, and the start of the raw response is kept as a note.
  */
 function voicePlaceCall_(phone, brief, cfg, callId) {
+  if (testCopy_()) throw new Error('Voice calls are switched off in the test copy.');
   const key = voiceKey_();
   if (!key) throw new Error('The API key is not set.');
   const url = VOICE_API_BASE_ + '/outbounds/v1/orgs/' + encodeURIComponent(cfg.orgId) + '/workspaces/' + encodeURIComponent(cfg.workspaceId) + '/outbounds';

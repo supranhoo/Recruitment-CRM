@@ -1024,7 +1024,7 @@ function ctcNotifyAdmins_(u, subject, lines) {
     if (u.role === ROLES.ADMIN) return;
     const to = readTable_('Users').rows.filter(function (r) { return normRole_(r.Role) === ROLES.ADMIN && String(r.Active || 'Yes') !== 'No' && mailTo_(r); }).map(mailTo_)
       .filter(function (e, i, all) { return all.indexOf(e) === i; });
-    if (to.length) MailApp.sendEmail(to.join(','), 'BFCL Recruitment CRM: ' + subject, lines.join('\n') + '\n\nOpen CTC calculator > Rules for the full history. This e-mail goes to the Admin whenever someone else changes the CTC rules.');
+    if (to.length && !testCopy_()) MailApp.sendEmail(to.join(','), 'BFCL Recruitment CRM: ' + subject, lines.join('\n') + '\n\nOpen CTC calculator > Rules for the full history. This e-mail goes to the Admin whenever someone else changes the CTC rules.');
   } catch (e) { console.error('ctcNotifyAdmins_: ' + e); }
 }
 

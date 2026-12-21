@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+  <?!= include('StylesV2'); ?>
+</head>
+<body>
+  <div class="testbar">TEST COPY &middot; new layout preview on a copy of the database &middot; nothing here touches the live app</div>
+  <script>window.PAGE_BUILD = '<?= BUILD_ID ?>'; window.BOOT = <?!= bootJson ?>; window.WEB_URL = '<?= webUrl ?>';</script>
+  <div id="app" class="app"><div class="loading">Loading…</div></div>
+  <div id="side" class="side" hidden></div>
+  <div id="scrim" class="scrim" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <?!= include('AppV2'); ?>
+</body>
+</html>

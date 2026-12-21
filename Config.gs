@@ -3,6 +3,8 @@
  * The database sheet ID is stored in Script Properties (DB_ID) by importDatabase().
  * If you created the sheet by hand instead, paste its ID below.
  */
+/** True only in the separate TEST project (Script Property UI_VARIANT = 'v2'): no e-mail and no voice calls leave the app. Unset in the live project. */
+function testCopy_() { return PropertiesService.getScriptProperties().getProperty('UI_VARIANT') === 'v2'; }
 const DB_SPREADSHEET_ID = PropertiesService.getScriptProperties().getProperty('DB_ID') || 'PASTE_DATABASE_SHEET_ID_HERE';
 const TZ = 'Asia/Kolkata';
 

@@ -123,7 +123,7 @@ function jobLog_(job, step, err) {
     if (props.getProperty(key) === day) return;
     props.setProperty(key, day);
     const to = readTable_('Users').rows.filter(function (r) { return normRole_(r.Role) === ROLES.ADMIN && String(r.Active || 'Yes') !== 'No' && mailTo_(r); }).map(mailTo_).filter(function (e, i, all) { return all.indexOf(e) === i; });
-    if (to.length) MailApp.sendEmail(to.join(','), 'BFCL Recruitment CRM: ' + job + ' job step failed (' + step + ')',
+    if (to.length && !testCopy_()) MailApp.sendEmail(to.join(','), 'BFCL Recruitment CRM: ' + job + ' job step failed (' + step + ')',
       'The ' + job + ' job step "' + step + '" failed at ' + fmt_(new Date(), TZ, 'd MMM yyyy HH:mm') + ' IST.\n\n' + msg + '\n\nOpen Admin \u2192 Tools to see the recent failures. This e-mail is sent once a day per failing step.');
   } catch (e) { console.error('jobLog_: ' + e); }
 }
@@ -394,6 +394,7 @@ function sendSummary_(to, test) {
     + '<p style="margin:0 0 18px">' + (issues ? issues + ' records flagged in Admin \u2192 Data checks.' : 'No data-check issues.') + '</p>'
     + (url ? '<p><a href="' + url + '" style="background:#1F3A5F;color:#fff;padding:10px 16px;border-radius:4px;text-decoration:none">Open the recruitment CRM</a></p>' : '')
     + '<p style="color:#8793A3;font-size:12px;margin-top:20px">Sent automatically every Monday. The admin can turn it off in Admin \u2192 Tools.</p></div>';
+  if (testCopy_()) return;   // test project: nothing is mailed
   MailApp.sendEmail({ to: to.join(','), subject: (test ? '[Test] ' : '') + 'BFCL recruitment weekly summary \u00b7 ' + fmt_(new Date(), TZ, 'd MMM yyyy'),
     htmlBody: html, name: 'BFCL Recruitment CRM' });
   if (!test) PropertiesService.getScriptProperties().setProperty('WEEKLY_LAST_SENT', fmt_(new Date(), TZ, 'd MMM yyyy, HH:mm') + ' to ' + to.join(', '));
